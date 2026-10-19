@@ -315,6 +315,26 @@ cd wine-tracker && pytest tests/ -v
 Commit messages use the prefixes Add, Fix, Update, Remove, Refactor and Polish,
 in the imperative, with a first line of at most 72 characters.
 
+### Dev add-on (test channel)
+
+The repository ships a second add-on, **Wine Tracker (Dev)**, built from the
+`wine-tracker-dev/` folder. It installs alongside the stable add-on and keeps
+its own database and uploads under `/share/wine-tracker-dev`, so testing never
+touches production data.
+
+`wine-tracker-dev/` is generated - never edit it by hand. A new dev build is
+published with:
+
+```bash
+bash scripts/deploy-dev.sh
+```
+
+The script refuses on a dirty working tree, runs the test suite, syncs
+`wine-tracker/` into `wine-tracker-dev/` with the next `X.Y.Z-dev.N` version,
+prepends release notes generated from the commit subjects since the last dev
+build, then commits and pushes. Afterwards, update **Wine Tracker (Dev)** in
+the Home Assistant add-on store (check for updates first).
+
 ## Troubleshooting
 
 **The sidebar panel is missing for other household members.** Home Assistant
