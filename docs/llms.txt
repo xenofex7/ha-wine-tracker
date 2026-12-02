@@ -109,19 +109,20 @@ ha-wine-tracker/
 │   │   ├── app.py         # Entry point
 │   │   ├── templates/     # HTML templates
 │   │   └── static/        # CSS, JS, images, themes
-│   ├── tests/             # pytest test suite (250+ tests)
-│   ├── translations/      # i18n JSON files (7 languages)
+│   ├── tests/             # pytest test suite (370 tests)
+│   ├── translations/      # i18n YAML files (7 languages)
 │   ├── config.yaml        # HA add-on schema
 │   └── DOCS.md            # HA add-on documentation
 ├── docs/                  # Landing page (GitHub Pages)
 │   ├── index.html         # Main landing page
-│   └── llm.txt            # This file
+│   ├── site.css           # Landing page styles
+│   └── llms.txt           # This file
 ├── docker/                # Docker standalone setup
 │   └── docker-compose.yml
 ├── scripts/deploy.sh      # Automated release pipeline
 ├── CHANGELOG.md           # Version history
 ├── CLAUDE.md              # Project guidelines (German)
-└── STYLE_GUIDE.md         # UI design system
+└── DESIGN.md              # UI design system
 ```
 
 ## Key URLs
@@ -187,7 +188,7 @@ All configuration options can also be passed as environment variables in Docker 
 
 ## Database Schema
 
-SQLite database with four tables:
+SQLite database with seven tables:
 
 ### `wines` table
 **Core fields:** `name`, `year`, `type`, `region`, `grape`, `quantity`, `rating`, `notes`, `image`, `added`.
@@ -205,6 +206,12 @@ Persisted sommelier chat sessions with uploaded image references (cascade-delete
 ### `filter_presets` table
 Saved advanced-filter sets: `id`, `name` (unique), `conditions` (JSON array of AND-conditions), `created`, `updated`.
 
+### `user_prefs` table
+Server-side preferences per user: `user`, `key`, `value` (theme, colour mode, view mode, table sort, show-empty, filter defaults).
+
+### `app_settings` table
+In-app AI settings (provider, models, write-only API keys) as `key` / `value` pairs; they override add-on options and environment variables.
+
 ## HTTP Endpoints
 
 ### Pages
@@ -220,6 +227,7 @@ Saved advanced-filter sets: `id`, `name` (unique), `conditions` (JSON array of A
 - `POST /duplicate/<id>` - duplicate wine (new vintage)
 - `POST /delete/<id>` - delete wine
 - `GET /api/wine/<id>` - single wine as JSON
+- `POST /api/wine/<id>/restore` - undo a recent delete (re-inserts the wine and drops its "removed" timeline entry)
 - `GET /api/summary` - aggregate stats for HA sensors
 
 ### AI & Vivino
@@ -245,6 +253,12 @@ Saved advanced-filter sets: `id`, `name` (unique), `conditions` (JSON array of A
 ### Timeline
 - `GET /api/timeline` - chronological activity events (filterable)
 
+### Settings
+- `POST /api/prefs` - save the current user's preferences
+- `GET|POST /api/ai-settings` - read or update in-app AI settings (admin only, keys are never returned)
+- `GET /api/ai-settings/models` - list available models for a provider (admin only)
+- `POST /api/ai-settings/test` - run a minimal call against the configured provider (admin only)
+
 ### Uploads
 - `GET /uploads/<filename>` - serve stored wine/chat images
 
@@ -253,7 +267,7 @@ Saved advanced-filter sets: `id`, `name` (unique), `conditions` (JSON array of A
 See `CLAUDE.md` for full project guidelines (in German).
 
 ### Testing
-- **Every feature and bugfix must include tests** (320+ tests total)
+- **Every feature and bugfix must include tests** (370 tests total)
 - Routes: `tests/test_routes.py`, `tests/test_api.py`
 - Helpers: `tests/test_helpers.py`
 - Database: `tests/test_database.py`
@@ -261,9 +275,9 @@ See `CLAUDE.md` for full project guidelines (in German).
 - Run: `pytest tests/ -v`
 
 ### Style Guide
-- All UI decisions in `STYLE_GUIDE.md`
+- All UI decisions in `DESIGN.md`
 - Interactive hover: `var(--accent2)` or `color-mix()` - never hard-coded hex
-- Danger/error: hard-coded `#e74c3c` / `#c0392b`
+- Danger/success/warning: `var(--danger)` / `var(--success)` / `var(--warning)` - never hard-coded hex
 - Border-radius: Container `var(--radius)`, Popover 10px, Button 8px, Item 6px, Tag 4px
 - Test new components in all 6 themes × Dark + Light
 
