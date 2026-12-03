@@ -1618,308 +1618,125 @@ def uploaded_file(filename):
 
 # ── AI Provider Functions ─────────────────────────────────────────────────────
 
-def _call_anthropic(image_b64, media_type, prompt, opts):
-    """Call Anthropic Claude API (vision or text-only)."""
+_AI_OPENAI_COMPAT = {
+    "openai": {
+        "key_opt": "openai_api_key", "model_opt": "openai_model",
+        "default_model": "gpt-5.5", "base_url": None,
+        "token_kwarg": "max_completion_tokens",
+    },
+    "openrouter": {
+        "key_opt": "openrouter_api_key", "model_opt": "openrouter_model",
+        "default_model": "anthropic/claude-opus-4.8",
+        "base_url": "https://openrouter.ai/api/v1",
+        "token_kwarg": "max_completion_tokens",
+    },
+    "openai_compatible": {
+        "key_opt": "openai_compatible_api_key", "model_opt": "openai_compatible_model",
+        "default_model": "", "base_url_opt": "openai_compatible_base_url",
+        "key_fallback": "none",
+        "token_kwarg": "max_tokens",
+    },
+    "minimax": {
+        "key_opt": "minimax_api_key", "model_opt": "minimax_model",
+        "default_model": "MiniMax-M3", "base_url": "https://api.minimaxi.chat/v1",
+        "token_kwarg": "max_tokens",
+    },
+    "mistral": {
+        "key_opt": "mistral_api_key", "model_opt": "mistral_model",
+        "default_model": "mistral-medium-latest", "base_url": "https://api.mistral.ai/v1",
+        "token_kwarg": "max_tokens",
+    },
+}
+
+_AI_PROVIDERS = {"anthropic", "ollama", *_AI_OPENAI_COMPAT}
+
+
+def _call_ai_anthropic(messages, system_prompt, opts, image_b64, media_type, max_tokens):
+    """Call the Anthropic API with chat-shaped messages and an optional image."""
     import anthropic
     api_key = opts.get("anthropic_api_key", "").strip()
     model = opts.get("anthropic_model", "claude-opus-4-8").strip() or "claude-opus-4-8"
     client = anthropic.Anthropic(api_key=api_key)
-    content = []
-    if image_b64:
-        content.append({"type": "image", "source": {"type": "base64", "media_type": media_type, "data": image_b64}})
-    content.append({"type": "text", "text": prompt})
-    message = client.messages.create(
-        model=model,
-        max_tokens=1024,
-        messages=[{"role": "user", "content": content}],
-    )
+    if image_b64 and messages and messages[-1]["role"] == "user":
+        last = messages[-1]
+        messages = messages[:-1] + [{"role": "user", "content": [
+            {"type": "image", "source": {"type": "base64", "media_type": media_type, "data": image_b64}},
+            {"type": "text", "text": last["content"]},
+        ]}]
+    kwargs = {"model": model, "max_tokens": max_tokens, "messages": messages}
+    if system_prompt:
+        kwargs["system"] = system_prompt
+    message = client.messages.create(**kwargs)
     return message.content[0].text
 
 
-def _call_openai(image_b64, media_type, prompt, opts):
-    """Call OpenAI API (vision or text-only)."""
-    from openai import OpenAI
-    api_key = opts.get("openai_api_key", "").strip()
-    model = opts.get("openai_model", "gpt-5.5").strip() or "gpt-5.5"
-    client = OpenAI(api_key=api_key)
-    content = []
-    if image_b64:
-        content.append({"type": "image_url", "image_url": {"url": f"data:{media_type};base64,{image_b64}"}})
-    content.append({"type": "text", "text": prompt})
-    response = client.chat.completions.create(
-        model=model,
-        messages=[{"role": "user", "content": content}],
-        max_completion_tokens=1024,
-    )
-    return response.choices[0].message.content
-
-
-def _call_openrouter(image_b64, media_type, prompt, opts):
-    """Call OpenRouter API (OpenAI-compatible with custom base_url)."""
-    from openai import OpenAI
-    api_key = opts.get("openrouter_api_key", "").strip()
-    model = opts.get("openrouter_model", "anthropic/claude-opus-4.8").strip() or "anthropic/claude-opus-4.8"
-    client = OpenAI(
-        api_key=api_key,
-        base_url="https://openrouter.ai/api/v1",
-    )
-    content = []
-    if image_b64:
-        content.append({"type": "image_url", "image_url": {"url": f"data:{media_type};base64,{image_b64}"}})
-    content.append({"type": "text", "text": prompt})
-    response = client.chat.completions.create(
-        model=model,
-        messages=[{"role": "user", "content": content}],
-        max_completion_tokens=1024,
-    )
-    return response.choices[0].message.content
-
-
-def _call_openai_compatible(image_b64, media_type, prompt, opts):
-    """Call any OpenAI-compatible API (Ollama /v1, LM Studio, vLLM, ...)."""
-    from openai import OpenAI
-    base_url = opts.get("openai_compatible_base_url", "").strip().rstrip("/")
-    api_key = opts.get("openai_compatible_api_key", "").strip() or "none"
-    model = opts.get("openai_compatible_model", "").strip()
-    client = OpenAI(api_key=api_key, base_url=base_url)
-    content = []
-    if image_b64:
-        content.append({"type": "image_url", "image_url": {"url": f"data:{media_type};base64,{image_b64}"}})
-    content.append({"type": "text", "text": prompt})
-    response = client.chat.completions.create(
-        model=model,
-        messages=[{"role": "user", "content": content}],
-        max_tokens=1024,
-    )
-    return response.choices[0].message.content
-
-
-def _call_ollama(image_b64, media_type, prompt, opts):
-    """Call local Ollama API (vision or text-only)."""
+def _call_ai_ollama(messages, system_prompt, opts, image_b64, media_type):
+    """Call a local Ollama API with chat-shaped messages and an optional image."""
     import requests as req
     host = opts.get("ollama_host", "http://localhost:11434").strip().rstrip("/")
     model = opts.get("ollama_model", "llama3.2-vision").strip() or "llama3.2-vision"
-    msg = {"role": "user", "content": prompt}
-    if image_b64:
-        msg["images"] = [image_b64]
+    if image_b64 and messages and messages[-1]["role"] == "user":
+        last = messages[-1]
+        messages = messages[:-1] + [{"role": "user", "content": last["content"], "images": [image_b64]}]
+    if system_prompt:
+        messages = [{"role": "system", "content": system_prompt}] + messages
     response = req.post(
         f"{host}/api/chat",
-        json={"model": model, "messages": [msg], "stream": False},
+        json={"model": model, "messages": messages, "stream": False},
         timeout=120,
     )
     response.raise_for_status()
     return response.json()["message"]["content"]
 
 
-def _call_minimax(image_b64, media_type, prompt, opts):
-    """Call MiniMax API (OpenAI-compatible, vision or text-only)."""
+def _call_ai_openai_compat(provider, messages, system_prompt, opts, image_b64, media_type, max_tokens):
+    """Call an OpenAI-compatible API, parameterized by _AI_OPENAI_COMPAT."""
     from openai import OpenAI
-    api_key = opts.get("minimax_api_key", "").strip()
-    model = opts.get("minimax_model", "MiniMax-M3").strip() or "MiniMax-M3"
-    client = OpenAI(api_key=api_key, base_url="https://api.minimaxi.chat/v1")
-    content = []
-    if image_b64:
-        content.append({"type": "image_url", "image_url": {"url": f"data:{media_type};base64,{image_b64}"}})
-    content.append({"type": "text", "text": prompt})
-    response = client.chat.completions.create(
-        model=model,
-        messages=[{"role": "user", "content": content}],
-        max_tokens=1024,
-    )
-    return response.choices[0].message.content
-
-
-def _call_mistral(image_b64, media_type, prompt, opts):
-    """Call Mistral AI API (OpenAI-compatible, vision-capable models)."""
-    from openai import OpenAI
-    api_key = opts.get("mistral_api_key", "").strip()
-    model = opts.get("mistral_model", "mistral-medium-latest").strip() or "mistral-medium-latest"
-    client = OpenAI(api_key=api_key, base_url="https://api.mistral.ai/v1")
-    content = []
-    if image_b64:
-        content.append({"type": "image_url", "image_url": {"url": f"data:{media_type};base64,{image_b64}"}})
-    content.append({"type": "text", "text": prompt})
-    response = client.chat.completions.create(
-        model=model,
-        messages=[{"role": "user", "content": content}],
-        max_tokens=1024,
-    )
-    return response.choices[0].message.content
-
-
-# ── AI Chat Functions ─────────────────────────────────────────────────────────
-
-def _call_chat_anthropic(messages, system_prompt, opts, image_b64=None, media_type=None):
-    """Chat via Anthropic Claude (multi-turn, with optional image)."""
-    import anthropic
-    api_key = opts.get("anthropic_api_key", "").strip()
-    model = opts.get("anthropic_model", "claude-opus-4-8").strip() or "claude-opus-4-8"
-    client = anthropic.Anthropic(api_key=api_key)
-    # Attach image to the last user message if provided
-    if image_b64 and messages:
+    cfg = _AI_OPENAI_COMPAT[provider]
+    api_key = opts.get(cfg["key_opt"], "").strip() or cfg.get("key_fallback", "")
+    model = opts.get(cfg["model_opt"], "").strip() or cfg["default_model"]
+    if "base_url_opt" in cfg:
+        base_url = opts.get(cfg["base_url_opt"], "").strip().rstrip("/")
+    else:
+        base_url = cfg["base_url"]
+    client = OpenAI(api_key=api_key, base_url=base_url)
+    if image_b64 and messages and messages[-1]["role"] == "user":
         last = messages[-1]
-        if last["role"] == "user":
-            messages = messages[:-1] + [{"role": "user", "content": [
-                {"type": "image", "source": {"type": "base64", "media_type": media_type, "data": image_b64}},
-                {"type": "text", "text": last["content"]},
-            ]}]
-    message = client.messages.create(
+        messages = messages[:-1] + [{"role": "user", "content": [
+            {"type": "image_url", "image_url": {"url": f"data:{media_type};base64,{image_b64}"}},
+            {"type": "text", "text": last["content"]},
+        ]}]
+    if system_prompt:
+        messages = [{"role": "system", "content": system_prompt}] + messages
+    response = client.chat.completions.create(
         model=model,
-        max_tokens=2048,
-        system=system_prompt,
         messages=messages,
-    )
-    return message.content[0].text
-
-
-def _call_chat_openai(messages, system_prompt, opts, image_b64=None, media_type=None):
-    """Chat via OpenAI (multi-turn, with optional image)."""
-    from openai import OpenAI
-    api_key = opts.get("openai_api_key", "").strip()
-    model = opts.get("openai_model", "gpt-5.5").strip() or "gpt-5.5"
-    client = OpenAI(api_key=api_key)
-    if image_b64 and messages:
-        last = messages[-1]
-        if last["role"] == "user":
-            messages = messages[:-1] + [{"role": "user", "content": [
-                {"type": "image_url", "image_url": {"url": f"data:{media_type};base64,{image_b64}"}},
-                {"type": "text", "text": last["content"]},
-            ]}]
-    full_messages = [{"role": "system", "content": system_prompt}] + messages
-    response = client.chat.completions.create(
-        model=model,
-        messages=full_messages,
-        max_completion_tokens=2048,
+        **{cfg["token_kwarg"]: max_tokens},
     )
     return response.choices[0].message.content
 
 
-def _call_chat_openrouter(messages, system_prompt, opts, image_b64=None, media_type=None):
-    """Chat via OpenRouter (multi-turn, with optional image)."""
-    from openai import OpenAI
-    api_key = opts.get("openrouter_api_key", "").strip()
-    model = opts.get("openrouter_model", "anthropic/claude-opus-4.8").strip() or "anthropic/claude-opus-4.8"
-    client = OpenAI(
-        api_key=api_key,
-        base_url="https://openrouter.ai/api/v1",
-    )
-    if image_b64 and messages:
-        last = messages[-1]
-        if last["role"] == "user":
-            messages = messages[:-1] + [{"role": "user", "content": [
-                {"type": "image_url", "image_url": {"url": f"data:{media_type};base64,{image_b64}"}},
-                {"type": "text", "text": last["content"]},
-            ]}]
-    full_messages = [{"role": "system", "content": system_prompt}] + messages
-    response = client.chat.completions.create(
-        model=model,
-        messages=full_messages,
-        max_completion_tokens=2048,
-    )
-    return response.choices[0].message.content
+def _call_ai(provider, messages, system_prompt, opts, image_b64=None, media_type=None, max_tokens=2048):
+    """Dispatch a chat-shaped request to the configured AI provider."""
+    if provider == "anthropic":
+        return _call_ai_anthropic(messages, system_prompt, opts, image_b64, media_type, max_tokens)
+    if provider == "ollama":
+        return _call_ai_ollama(messages, system_prompt, opts, image_b64, media_type)
+    if provider in _AI_OPENAI_COMPAT:
+        return _call_ai_openai_compat(provider, messages, system_prompt, opts, image_b64, media_type, max_tokens)
+    raise ValueError(f"Unknown AI provider: {provider}")
 
 
-def _call_chat_openai_compatible(messages, system_prompt, opts, image_b64=None, media_type=None):
-    """Chat via any OpenAI-compatible API (multi-turn, with optional image)."""
-    from openai import OpenAI
-    base_url = opts.get("openai_compatible_base_url", "").strip().rstrip("/")
-    api_key = opts.get("openai_compatible_api_key", "").strip() or "none"
-    model = opts.get("openai_compatible_model", "").strip()
-    client = OpenAI(api_key=api_key, base_url=base_url)
-    if image_b64 and messages:
-        last = messages[-1]
-        if last["role"] == "user":
-            messages = messages[:-1] + [{"role": "user", "content": [
-                {"type": "image_url", "image_url": {"url": f"data:{media_type};base64,{image_b64}"}},
-                {"type": "text", "text": last["content"]},
-            ]}]
-    full_messages = [{"role": "system", "content": system_prompt}] + messages
-    response = client.chat.completions.create(
-        model=model,
-        messages=full_messages,
-        max_tokens=2048,
-    )
-    return response.choices[0].message.content
-
-
-def _call_chat_ollama(messages, system_prompt, opts, image_b64=None, media_type=None):
-    """Chat via local Ollama (multi-turn, with optional image)."""
-    import requests as req
-    host = opts.get("ollama_host", "http://localhost:11434").strip().rstrip("/")
-    model = opts.get("ollama_model", "llama3.2-vision").strip() or "llama3.2-vision"
-    if image_b64 and messages:
-        last = messages[-1]
-        if last["role"] == "user":
-            messages = messages[:-1] + [{"role": "user", "content": last["content"], "images": [image_b64]}]
-    full_messages = [{"role": "system", "content": system_prompt}] + messages
-    response = req.post(
-        f"{host}/api/chat",
-        json={"model": model, "messages": full_messages, "stream": False},
-        timeout=120,
-    )
-    response.raise_for_status()
-    return response.json()["message"]["content"]
-
-
-def _call_chat_minimax(messages, system_prompt, opts, image_b64=None, media_type=None):
-    """Chat via MiniMax (OpenAI-compatible, multi-turn, with optional image)."""
-    from openai import OpenAI
-    api_key = opts.get("minimax_api_key", "").strip()
-    model = opts.get("minimax_model", "MiniMax-M3").strip() or "MiniMax-M3"
-    client = OpenAI(api_key=api_key, base_url="https://api.minimaxi.chat/v1")
-    if image_b64 and messages:
-        last = messages[-1]
-        if last["role"] == "user":
-            messages = messages[:-1] + [{"role": "user", "content": [
-                {"type": "image_url", "image_url": {"url": f"data:{media_type};base64,{image_b64}"}},
-                {"type": "text", "text": last["content"]},
-            ]}]
-    full_messages = [{"role": "system", "content": system_prompt}] + messages
-    response = client.chat.completions.create(
-        model=model,
-        messages=full_messages,
-        max_tokens=2048,
-    )
-    return response.choices[0].message.content
-
-
-def _call_chat_mistral(messages, system_prompt, opts, image_b64=None, media_type=None):
-    """Chat via Mistral AI (OpenAI-compatible, multi-turn, with optional image)."""
-    from openai import OpenAI
-    api_key = opts.get("mistral_api_key", "").strip()
-    model = opts.get("mistral_model", "mistral-medium-latest").strip() or "mistral-medium-latest"
-    client = OpenAI(api_key=api_key, base_url="https://api.mistral.ai/v1")
-    if image_b64 and messages:
-        last = messages[-1]
-        if last["role"] == "user":
-            messages = messages[:-1] + [{"role": "user", "content": [
-                {"type": "image_url", "image_url": {"url": f"data:{media_type};base64,{image_b64}"}},
-                {"type": "text", "text": last["content"]},
-            ]}]
-    full_messages = [{"role": "system", "content": system_prompt}] + messages
-    response = client.chat.completions.create(
-        model=model,
-        messages=full_messages,
-        max_tokens=2048,
-    )
-    return response.choices[0].message.content
+def _call_ai_single(provider, image_b64, media_type, prompt, opts):
+    """One-shot analysis: a single user message, no system prompt."""
+    return _call_ai(provider, [{"role": "user", "content": prompt}], None, opts,
+                    image_b64=image_b64, media_type=media_type, max_tokens=1024)
 
 
 def _call_chat(provider, messages, system_prompt, opts, image_b64=None, media_type=None):
-    """Dispatch chat to the configured AI provider."""
-    dispatch = {
-        "anthropic": _call_chat_anthropic,
-        "openai": _call_chat_openai,
-        "openrouter": _call_chat_openrouter,
-        "ollama": _call_chat_ollama,
-        "minimax": _call_chat_minimax,
-        "mistral": _call_chat_mistral,
-        "openai_compatible": _call_chat_openai_compatible,
-    }
-    fn = dispatch.get(provider)
-    if not fn:
-        raise ValueError(f"Unknown chat provider: {provider}")
-    return fn(messages, system_prompt, opts, image_b64=image_b64, media_type=media_type)
+    """Multi-turn chat with a system prompt."""
+    return _call_ai(provider, messages, system_prompt, opts,
+                    image_b64=image_b64, media_type=media_type, max_tokens=2048)
 
 
 def _build_wine_cellar_context():
@@ -1964,8 +1781,6 @@ def _build_wine_cellar_context():
 @app.route("/api/analyze-wine", methods=["POST"])
 def analyze_wine():
     """Receive a wine label photo, save it, and call AI Vision to extract details."""
-    import base64
-
     opts = load_options()
     provider = opts.get("ai_provider", "none").strip().lower()
 
@@ -1981,98 +1796,19 @@ def analyze_wine():
     if not image_filename:
         return jsonify({"ok": False, "error": "no_image"}), 400
 
-    # Read saved file as base64
-    image_path = os.path.join(UPLOAD_DIR, image_filename)
-    with open(image_path, "rb") as f:
-        image_data = base64.standard_b64encode(f.read()).decode("utf-8")
+    image_b64, media_type = _load_image_b64(image_filename)
 
-    ext = image_filename.rsplit(".", 1)[1].lower()
-    media_type = {
-        "jpg": "image/jpeg", "jpeg": "image/jpeg",
-        "png": "image/png", "webp": "image/webp", "gif": "image/gif",
-    }.get(ext, "image/jpeg")
-
-    # Prompt is identical for all providers
-    lang_names = {"de": "German", "en": "English", "fr": "French", "it": "Italian",
-                  "es": "Spanish", "pt": "Portuguese", "nl": "Dutch"}
-    lang_name = lang_names.get(LANG, "English")
-    prompt = f"""Analyze this wine bottle label image. Extract the following fields and return ONLY valid JSON:
-{{
-  "name": "wine name",
-  "producer": "producer/winery name or null",
-  "wine_type": "one of: Rotwein, Weisswein, Rosé, Schaumwein, Dessertwein, Likörwein, Anderes",
-  "vintage": year as integer or null,
-  "region": "wine region",
-  "grape": "grape variety/varieties",
-  "price": number or null,
-  "drink_from": year as integer or null,
-  "drink_until": year as integer or null,
-  "notes": "brief tasting notes if visible on label",
-  "bottle_format": number or null,
-  "alcohol_pct": number or null,
-  "maturity_data": {{
-    "youth": [start_year, end_year],
-    "maturity": [start_year, end_year],
-    "peak": [start_year, end_year],
-    "decline": [start_year, end_year]
-  }},
-  "taste_profile": {{
-    "body": 1-5,
-    "tannin": 1-5,
-    "acidity": 1-5,
-    "sweetness": 1-5
-  }},
-  "food_pairings": ["dish1", "dish2", "dish3"]
-}}
-Rules:
-- wine_type MUST be exactly one of the listed values
-- vintage must be a 4-digit year or null
-- drink_from/drink_until: drinking window years. If mentioned on label, use those. Otherwise ESTIMATE a reasonable drinking window based on the wine type, grape variety, region, and vintage using your wine expertise. For example, a simple Pinot Grigio 2023 might be 2024-2026, while a Barolo 2018 might be 2025-2035. Only return null if you cannot determine enough about the wine to estimate.
-- price as number without currency symbol, or null if not visible
-- bottle_format: volume in liters as number (e.g. 0.75, 1.5, 0.375). Only set if clearly visible on the label. Valid values: 0.1875, 0.375, 0.75, 1.5, 3, 4.5, 6, 9, 12, 15. Return null if not clearly identifiable (do NOT guess).
-- producer: the producer/winery/estate name as printed on the label (e.g. "Château Margaux", "Weingut Donnhoff"). Do not repeat it in "name" if it is clearly separate. Return null if not identifiable.
-- alcohol_pct: alcohol content in percent by volume as number (e.g. 13.5). Only set if visible on the label (do NOT guess).
-- maturity_data: Estimate the 4 maturity phases (youth, maturity, peak, decline) as year ranges based on wine type, grape, region, and vintage. Youth = early years after bottling, maturity = developing complexity, peak = optimal drinking, decline = past prime. Set to null if vintage is null or unknown.
-- taste_profile: Estimate body (light 1 to full 5), tannin (low 1 to high 5), acidity (low 1 to high 5), sweetness (dry 1 to sweet 5) based on wine type and grape variety. Set to null if wine type is unknown.
-- food_pairings: Suggest 3-5 food pairings based on the wine type and characteristics. Write food names in {lang_name}. Set to null if wine type is unknown.
-- If a field cannot be determined, set it to null or empty string
-- The "notes" and "food_pairings" fields MUST be written in {lang_name}
-- Return ONLY the JSON object, no markdown, no explanation"""
-
-    # Dispatch to the selected provider
     try:
-        dispatch = {
-            "anthropic": _call_anthropic,
-            "openai": _call_openai,
-            "openrouter": _call_openrouter,
-            "ollama": _call_ollama,
-            "minimax": _call_minimax,
-            "mistral": _call_mistral,
-            "openai_compatible": _call_openai_compatible,
-        }
-        call_fn = dispatch.get(provider)
-        if not call_fn:
-            return jsonify({"ok": False, "error": "invalid_provider", "image_filename": image_filename}), 400
-
-        raw = call_fn(image_data, media_type, prompt, opts).strip()
-
-        # Strip markdown fences if present
-        if raw.startswith("```"):
-            raw = raw.split("\n", 1)[-1]
-            if raw.endswith("```"):
-                raw = raw[:-3].strip()
-
-        fields = json.loads(raw)
-
-        # Validate wine_type
-        if fields.get("wine_type") and fields["wine_type"] not in WINE_TYPES:
-            fields["wine_type"] = ""
-
+        fields = _analyze_wine_from_context(opts, image_b64, media_type, {})
         return jsonify({"ok": True, "fields": fields, "image_filename": image_filename})
 
     except json.JSONDecodeError:
         app.logger.exception("AI analyze-wine JSON parse error")
         return jsonify({"ok": False, "error": "parse_error", "image_filename": image_filename}), 500
+    except ValueError as e:
+        if str(e) == "invalid_provider":
+            return jsonify({"ok": False, "error": "invalid_provider", "image_filename": image_filename}), 400
+        raise
     except Exception as e:
         app.logger.exception("AI analyze-wine error: %s", e)
         error_msg = str(e)
@@ -2503,20 +2239,10 @@ def _analyze_wine_from_context(opts, image_b64, media_type, wine_context):
         prompt = f"Based on the following wine information, fill in as many missing details as possible using your wine expertise. Known information:\n{ctx}\n\nReturn ONLY valid JSON with these fields (fill in what you can determine):\n{schema}\n{rules}"
 
     provider = opts.get("ai_provider", "none").strip().lower()
-    dispatch = {
-        "anthropic": _call_anthropic,
-        "openai": _call_openai,
-        "openrouter": _call_openrouter,
-        "ollama": _call_ollama,
-        "minimax": _call_minimax,
-        "mistral": _call_mistral,
-        "openai_compatible": _call_openai_compatible,
-    }
-    call_fn = dispatch.get(provider)
-    if not call_fn:
+    if provider not in _AI_PROVIDERS:
         raise ValueError("invalid_provider")
 
-    raw = call_fn(image_b64, media_type, prompt, opts).strip()
+    raw = _call_ai_single(provider, image_b64, media_type, prompt, opts).strip()
 
     if raw.startswith("```"):
         raw = raw.split("\n", 1)[-1]
@@ -2550,14 +2276,14 @@ def reanalyze_wine():
         fields = _analyze_wine_from_context(opts, image_b64, media_type, wine_context)
         return jsonify({"ok": True, "fields": fields})
 
+    except json.JSONDecodeError:
+        app.logger.exception("AI reanalyze-wine JSON parse error")
+        return jsonify({"ok": False, "error": "parse_error"}), 500
     except ValueError as e:
         code = str(e)
         if code in ("no_data", "invalid_provider"):
             return jsonify({"ok": False, "error": code}), 400
         raise
-    except json.JSONDecodeError:
-        app.logger.exception("AI reanalyze-wine JSON parse error")
-        return jsonify({"ok": False, "error": "parse_error"}), 500
     except Exception as e:
         app.logger.exception("AI reanalyze-wine error: %s", e)
         error_msg = str(e)
@@ -2738,17 +2464,9 @@ def api_ai_settings_test():
     provider = opts.get("ai_provider", "none").strip().lower()
     if provider == "none" or not _is_ai_configured(opts):
         return jsonify(ok=False, error="ai_not_configured"), 400
-    dispatch = {
-        "anthropic": _call_chat_anthropic,
-        "openai": _call_chat_openai,
-        "openrouter": _call_chat_openrouter,
-        "ollama": _call_chat_ollama,
-        "minimax": _call_chat_minimax,
-        "mistral": _call_chat_mistral,
-        "openai_compatible": _call_chat_openai_compatible,
-    }
     try:
-        reply = dispatch[provider](
+        reply = _call_chat(
+            provider,
             [{"role": "user", "content": "Reply with the single word OK."}],
             "You are a connection test. Reply with OK.",
             opts,

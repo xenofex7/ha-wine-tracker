@@ -1561,11 +1561,12 @@ class TestAiSettings:
         client.post("/api/ai-settings", json={
             "ai_provider": "anthropic", "anthropic_api_key": "sk-t", "chat_model": "chat-m",
         })
-        with patch("app._call_chat_anthropic", return_value="OK") as mock_call:
+        with patch("app._call_chat", return_value="OK") as mock_call:
             resp = client.post("/api/ai-settings/test", headers=self.XHR)
         assert resp.get_json()["ok"] is True
         assert resp.get_json()["reply"] == "OK"
-        opts_used = mock_call.call_args[0][2]
+        assert mock_call.call_args[0][0] == "anthropic"
+        opts_used = mock_call.call_args[0][3]
         assert opts_used["anthropic_model"] == "chat-m"
 
     def test_test_endpoint_reports_error(self, client):
@@ -1573,7 +1574,7 @@ class TestAiSettings:
         client.post("/api/ai-settings", json={
             "ai_provider": "anthropic", "anthropic_api_key": "sk-t",
         })
-        with patch("app._call_chat_anthropic", side_effect=RuntimeError("bad key")):
+        with patch("app._call_chat", side_effect=RuntimeError("bad key")):
             resp = client.post("/api/ai-settings/test", headers=self.XHR)
         assert resp.status_code == 502
         assert "bad key" in resp.get_json()["error"]
@@ -1610,10 +1611,11 @@ class TestAiSettings:
             "openai_compatible_base_url": "http://localhost:11434/v1",
             "openai_compatible_model": "llama3.2",
         })
-        with patch("app._call_chat_openai_compatible", return_value="OK") as mock_call:
+        with patch("app._call_chat", return_value="OK") as mock_call:
             resp = client.post("/api/ai-settings/test", headers=self.XHR)
         assert resp.get_json()["ok"] is True
-        opts_used = mock_call.call_args[0][2]
+        assert mock_call.call_args[0][0] == "openai_compatible"
+        opts_used = mock_call.call_args[0][3]
         assert opts_used["openai_compatible_base_url"] == "http://localhost:11434/v1"
 
     def test_saved_none_disables_ai_despite_stored_key(self, client):

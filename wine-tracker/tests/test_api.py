@@ -49,7 +49,7 @@ class TestAnalyzeWine:
         assert data.get("ok") is False
         assert resp.status_code == 400
 
-    @patch("app._call_anthropic")
+    @patch("app._call_ai_single")
     @patch("app.load_options")
     def test_anthropic_success(self, mock_opts, mock_call, client):
         """Should return parsed wine fields from AI response."""
@@ -93,7 +93,7 @@ class TestAnalyzeWine:
         assert data["fields"]["wine_type"] == "Rotwein"
         assert "image_filename" in data
 
-    @patch("app._call_openai")
+    @patch("app._call_ai_single")
     @patch("app.load_options")
     def test_openai_provider(self, mock_opts, mock_call, client):
         """Should use OpenAI when configured."""
@@ -125,8 +125,9 @@ class TestAnalyzeWine:
         data = json.loads(resp.data)
         assert data["ok"] is True
         assert data["fields"]["name"] == "Test Wine"
+        assert mock_call.call_args[0][0] == "openai"
 
-    @patch("app._call_openai_compatible")
+    @patch("app._call_ai_single")
     @patch("app.load_options")
     def test_openai_compatible_provider(self, mock_opts, mock_call, client):
         """Should use the OpenAI-compatible endpoint when configured."""
@@ -159,8 +160,9 @@ class TestAnalyzeWine:
         data = json.loads(resp.data)
         assert data["ok"] is True
         assert data["fields"]["name"] == "Local Wine"
+        assert mock_call.call_args[0][0] == "openai_compatible"
 
-    @patch("app._call_minimax")
+    @patch("app._call_ai_single")
     @patch("app.load_options")
     def test_minimax_provider(self, mock_opts, mock_call, client):
         """Should use MiniMax when configured."""
@@ -194,8 +196,9 @@ class TestAnalyzeWine:
         assert data["ok"] is True
         assert data["fields"]["name"] == "Penfolds Grange"
         mock_call.assert_called_once()
+        assert mock_call.call_args[0][0] == "minimax"
 
-    @patch("app._call_mistral")
+    @patch("app._call_ai_single")
     @patch("app.load_options")
     def test_mistral_provider(self, mock_opts, mock_call, client):
         """Should use Mistral when configured."""
@@ -229,8 +232,9 @@ class TestAnalyzeWine:
         assert data["ok"] is True
         assert data["fields"]["name"] == "Château Margaux"
         mock_call.assert_called_once()
+        assert mock_call.call_args[0][0] == "mistral"
 
-    @patch("app._call_anthropic")
+    @patch("app._call_ai_single")
     @patch("app.load_options")
     def test_ai_json_parse_error(self, mock_opts, mock_call, client):
         """Should return parse_error if AI returns invalid JSON."""
@@ -1799,11 +1803,11 @@ class TestChatWineEditing:
         "food_pairings": ["Rinderbraten", "Hartkäse", "Lammkeule"],
     })
 
-    @patch("app._call_anthropic")
+    @patch("app._call_ai_single")
     @patch("app._call_chat")
     @patch("app.load_options")
     def test_chat_add_wine_enriches_maturity_taste_food(
-        self, mock_opts, mock_chat, mock_anthropic, client
+        self, mock_opts, mock_chat, mock_single, client
     ):
         """Chat ADD_WINE should trigger an AI enrichment pass that fills
         maturity_data, taste_profile and food_pairings in the DB."""
@@ -1815,8 +1819,7 @@ class TestChatWineEditing:
             '"image_index": null}\n'
             '[/ADD_WINE]'
         )
-        # Enrichment pass uses the provider dispatch (not _call_chat)
-        mock_anthropic.return_value = self.ENRICHMENT_JSON
+        mock_single.return_value = self.ENRICHMENT_JSON
 
         resp = client.post(
             "/api/chat",
@@ -1829,7 +1832,7 @@ class TestChatWineEditing:
         wine_id = data["wine_action"]["id"]
 
         # Enrichment call must have happened
-        assert mock_anthropic.called
+        assert mock_single.called
 
         # DB row should now contain the enriched fields
         row = client.get(f"/api/wine/{wine_id}").get_json()
@@ -1839,11 +1842,11 @@ class TestChatWineEditing:
         assert w["taste_profile"]["body"] == 4
         assert "Rinderbraten" in w["food_pairings"]
 
-    @patch("app._call_anthropic")
+    @patch("app._call_ai_single")
     @patch("app._call_chat")
     @patch("app.load_options")
     def test_chat_add_wine_enrichment_failure_soft(
-        self, mock_opts, mock_chat, mock_anthropic, client
+        self, mock_opts, mock_chat, mock_single, client
     ):
         """If the enrichment call raises, the wine must still be created."""
         mock_opts.return_value = self.CHAT_OPTS
@@ -1853,7 +1856,7 @@ class TestChatWineEditing:
             '"quantity": 1, "image_index": null}\n'
             '[/ADD_WINE]'
         )
-        mock_anthropic.side_effect = RuntimeError("AI provider is down")
+        mock_single.side_effect = RuntimeError("AI provider is down")
 
         resp = client.post(
             "/api/chat",
@@ -1870,11 +1873,11 @@ class TestChatWineEditing:
         assert row["wine"]["maturity_data"] is None
         assert row["wine"]["taste_profile"] is None
 
-    @patch("app._call_anthropic")
+    @patch("app._call_ai_single")
     @patch("app._call_chat")
     @patch("app.load_options")
     def test_chat_add_wine_enrichment_preserves_chat_drink_window(
-        self, mock_opts, mock_chat, mock_anthropic, client
+        self, mock_opts, mock_chat, mock_single, client
     ):
         """Enrichment must not overwrite drink_from/drink_until set by the chat."""
         mock_opts.return_value = self.CHAT_OPTS
@@ -1886,7 +1889,7 @@ class TestChatWineEditing:
             '[/ADD_WINE]'
         )
         # Enrichment returns a *different* window - must be ignored
-        mock_anthropic.return_value = json.dumps({
+        mock_single.return_value = json.dumps({
             "drink_from": 2099,
             "drink_until": 2100,
             "taste_profile": {"body": 3, "tannin": 3, "acidity": 3, "sweetness": 1},
@@ -1913,7 +1916,7 @@ class TestChatWineEditing:
 class TestMaturityTasteFood:
     """Tests for AI maturity_data, taste_profile, and food_pairings fields."""
 
-    @patch("app._call_anthropic")
+    @patch("app._call_ai_single")
     @patch("app.load_options")
     def test_ai_returns_maturity_taste_food(self, mock_opts, mock_call, client):
         """AI analysis should return maturity_data, taste_profile, food_pairings."""
