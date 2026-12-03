@@ -34,13 +34,13 @@
         <i class="mdi mdi-refresh"></i> {{ t.filter_advanced_reset }}
       </button>
       <div class="adv-filter-footer-right">
-        <button type="button" class="btn-secondary" id="advFilterSaveBtn" onclick="AdvancedFilter.openSaveDialog()" hidden>
+        <button type="button" class="btn-cancel" id="advFilterSaveBtn" onclick="AdvancedFilter.openSaveDialog()" hidden>
           <i class="mdi mdi-content-save-outline"></i> <span id="advFilterSaveLabel">{{ t.filter_preset_save }}</span>
         </button>
-        <button type="button" class="btn-secondary" id="advFilterSaveAsNewBtn" onclick="AdvancedFilter.openSaveAsNewDialog()" hidden>
+        <button type="button" class="btn-cancel" id="advFilterSaveAsNewBtn" onclick="AdvancedFilter.openSaveAsNewDialog()" hidden>
           <i class="mdi mdi-content-save-plus-outline"></i> {{ t.filter_preset_save_as_new }}
         </button>
-        <button type="button" class="btn-primary" onclick="AdvancedFilter.apply()">
+        <button type="button" class="btn-submit" onclick="AdvancedFilter.apply()">
           <i class="mdi mdi-check"></i> {{ t.filter_advanced_apply }}
         </button>
       </div>
@@ -69,7 +69,7 @@
       <button type="button" class="btn-cancel" onclick="AdvancedFilter.closeNameDialog()">
         {{ t.filter_advanced_cancel }}
       </button>
-      <button type="button" class="btn-primary" id="advFilterNameOkBtn" onclick="AdvancedFilter.confirmNameDialog()">
+      <button type="button" class="btn-submit" id="advFilterNameOkBtn" onclick="AdvancedFilter.confirmNameDialog()">
         <i class="mdi mdi-content-save-outline"></i> {{ t.filter_preset_save_btn }}
       </button>
     </div>

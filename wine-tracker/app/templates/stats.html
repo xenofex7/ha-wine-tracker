@@ -367,7 +367,7 @@
           {% set gy = 20 + i * 55 %}
           <line x1="45" y1="{{ gy }}" x2="585" y2="{{ gy }}" stroke="var(--border)" stroke-width="0.5" stroke-dasharray="4,4"/>
           {% set label_val = (y_max - (i / 4) * y_range)|round|int %}
-          <text x="40" y="{{ gy + 4 }}" text-anchor="end" fill="var(--text-muted)" font-size="11">{{ label_val }}</text>
+          <text x="40" y="{{ gy + 4 }}" text-anchor="end" fill="var(--muted)" font-size="11">{{ label_val }}</text>
           {% endfor %}
           <!-- Area fill + line (smoothed via JS) -->
           <path class="stock-area-path" fill="url(#stockGrad)" d=""/>
