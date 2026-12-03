@@ -2081,17 +2081,6 @@ Rules:
 
 VIVINO_WINE_TYPES = {1: "Rotwein", 2: "Weisswein", 3: "Schaumwein", 4: "Rosé", 7: "Dessertwein", 24: "Likörwein"}
 
-def _vivino_country_code(currency):
-    """Map currency to Vivino country/currency codes."""
-    mapping = {
-        "CHF": ("CH", "CHF"), "EUR": ("DE", "EUR"), "USD": ("US", "USD"),
-        "GBP": ("GB", "GBP"), "CAD": ("CA", "CAD"), "AUD": ("AU", "AUD"),
-        "SEK": ("SE", "SEK"), "NOK": ("NO", "NOK"), "DKK": ("DK", "DKK"),
-        "PLN": ("PL", "PLN"), "CZK": ("CZ", "CZK"), "BRL": ("BR", "BRL"),
-    }
-    return mapping.get(currency, ("US", "USD"))
-
-
 # Vivino's /search/wines pages are now fully redirected to the client-rendered
 # /explore page for all locales - server-side HTML scraping no longer works.
 # Instead we call the same JSON endpoint that the explore page itself uses.

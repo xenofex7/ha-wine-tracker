@@ -65,7 +65,7 @@ All options are set on the Home Assistant add-on configuration page.
 
 | Option | Default | Description |
 |--------|---------|-------------|
-| `currency` | `CHF` | Currency shown with prices. `CHF`, `EUR`, `USD`, `GBP`, `CAD`, `AUD`, `SEK`, `NOK`, `DKK`, `PLN`, `CZK` and `BRL` also pick the Vivino region; any other value falls back to US/USD there. |
+| `currency` | `CHF` | Currency shown with prices, e.g. `CHF`, `EUR`, `USD`. |
 | `language` | `de` | UI language: `de`, `en`, `fr`, `it`, `es`, `pt`, `nl` |
 
 ### AI Provider (optional)

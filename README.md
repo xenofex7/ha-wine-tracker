@@ -201,7 +201,7 @@ environment variables.
 
 | Option | ENV | Default | Description |
 |--------|-----|---------|-------------|
-| `currency` | `CURRENCY` | `CHF` | Currency shown with prices. `CHF`, `EUR`, `USD`, `GBP`, `CAD`, `AUD`, `SEK`, `NOK`, `DKK`, `PLN`, `CZK` and `BRL` also pick the Vivino region; any other value falls back to US/USD there. |
+| `currency` | `CURRENCY` | `CHF` | Currency shown with prices, e.g. `CHF`, `EUR`, `USD`. |
 | `language` | `LANGUAGE` | `de` | UI language: `de`, `en`, `fr`, `it`, `es`, `pt`, `nl` |
 
 ### AI provider
