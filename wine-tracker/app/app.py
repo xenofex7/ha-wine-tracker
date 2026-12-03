@@ -11,7 +11,7 @@ from flask import Flask, render_template, request, redirect, url_for, send_from_
 from werkzeug.security import generate_password_hash, check_password_hash
 from translations import TRANSLATIONS
 from export_import import (
-    build_export_zip, export_filename,
+    WINE_COLUMNS, build_export_zip, export_filename,
     parse_import_file, match_wines, apply_import, ImportError as WineImportError,
 )
 
@@ -542,6 +542,30 @@ def close_db(e=None):
         db.close()
 
 
+def log_timeline(db, wine_id, action, quantity, timestamp=None):
+    """Append a timeline entry; defaults to the current time."""
+    db.execute(
+        "INSERT INTO timeline (wine_id, action, quantity, timestamp) VALUES (?,?,?,?)",
+        (wine_id, action, quantity, timestamp or datetime.now().isoformat()),
+    )
+
+
+def insert_wine(db, values):
+    """Insert a wine from a column->value dict; missing columns become NULL."""
+    cols = [c for c in WINE_COLUMNS if c != "id"]
+    cur = db.execute(
+        f"INSERT INTO wines ({','.join(cols)}) VALUES ({','.join('?' * len(cols))})",
+        [values.get(c) for c in cols],
+    )
+    return cur.lastrowid
+
+
+def update_wine(db, wine_id, values):
+    """Update the given columns of a wine from a column->value dict."""
+    set_clause = ", ".join(f"{c}=?" for c in values)
+    db.execute(f"UPDATE wines SET {set_clause} WHERE id=?", [*values.values(), wine_id])
+
+
 def init_db():
     with sqlite3.connect(DB_PATH) as db:
         db.execute("""
@@ -604,10 +628,7 @@ def init_db():
             for w in wines:
                 ts = w[2] or date.today().isoformat()
                 qty = w[1] if w[1] else 1
-                db.execute(
-                    "INSERT INTO timeline (wine_id, action, quantity, timestamp) VALUES (?,?,?,?)",
-                    (w[0], "added", qty, ts),
-                )
+                log_timeline(db, w[0], "added", qty, ts)
 
         # ── chat session tables ───────────────────────────────────────────
         db.execute("""
@@ -882,45 +903,32 @@ def add():
     maturity_data_raw = request.form.get("maturity_data", "").strip() or None
     taste_profile_raw = request.form.get("taste_profile", "").strip() or None
     food_pairings_raw = request.form.get("food_pairings", "").strip() or None
-    cur = db.execute(
-        """INSERT INTO wines
-           (name, year, type, region, quantity, rating, notes, image, added,
-            purchased_at, price, drink_from, drink_until, location, grape, vivino_id, bottle_format,
-            maturity_data, taste_profile, food_pairings, producer, alcohol_pct)
-           VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
-        (
-            request.form["name"].strip(),
-            request.form.get("year") or None,
-            request.form.get("type"),
-            request.form.get("region", "").strip(),
-            int(request.form.get("quantity", 1)),
-            int(request.form.get("rating", 0)),
-            request.form.get("notes", "").strip(),
-            image,
-            str(date.today()),
-            request.form.get("purchased_at", "").strip() or None,
-            float(price_raw) if price_raw else None,
-            request.form.get("drink_from") or None,
-            request.form.get("drink_until") or None,
-            request.form.get("location", "").strip() or None,
-            request.form.get("grape", "").strip() or None,
-            int(vivino_raw) if vivino_raw else None,
-            float(bottle_format_raw) if bottle_format_raw else 0.75,
-            maturity_data_raw,
-            taste_profile_raw,
-            food_pairings_raw,
-            request.form.get("producer", "").strip() or None,
-            float(alcohol_raw) if alcohol_raw else None,
-        ),
-    )
+    new_id = insert_wine(db, {
+        "name": request.form["name"].strip(),
+        "year": request.form.get("year") or None,
+        "type": request.form.get("type"),
+        "region": request.form.get("region", "").strip(),
+        "quantity": int(request.form.get("quantity", 1)),
+        "rating": int(request.form.get("rating", 0)),
+        "notes": request.form.get("notes", "").strip(),
+        "image": image,
+        "added": str(date.today()),
+        "purchased_at": request.form.get("purchased_at", "").strip() or None,
+        "price": float(price_raw) if price_raw else None,
+        "drink_from": request.form.get("drink_from") or None,
+        "drink_until": request.form.get("drink_until") or None,
+        "location": request.form.get("location", "").strip() or None,
+        "grape": request.form.get("grape", "").strip() or None,
+        "vivino_id": int(vivino_raw) if vivino_raw else None,
+        "bottle_format": float(bottle_format_raw) if bottle_format_raw else 0.75,
+        "maturity_data": maturity_data_raw,
+        "taste_profile": taste_profile_raw,
+        "food_pairings": food_pairings_raw,
+        "producer": request.form.get("producer", "").strip() or None,
+        "alcohol_pct": float(alcohol_raw) if alcohol_raw else None,
+    })
     db.commit()
-    new_id = cur.lastrowid
-    # Log the addition
-    qty = int(request.form.get("quantity", 1))
-    db.execute(
-        "INSERT INTO timeline (wine_id, action, quantity, timestamp) VALUES (?,?,?,?)",
-        (new_id, "added", qty, datetime.now().isoformat()),
-    )
+    log_timeline(db, new_id, "added", int(request.form.get("quantity", 1)))
     db.commit()
     if is_ajax():
         return jsonify({"ok": True, "wine": wine_json(new_id), "stats": stats_json()})
@@ -993,37 +1001,29 @@ def edit(wine_id):
     else:
         alcohol_val = wine["alcohol_pct"]
     new_quantity = int(request.form.get("quantity", 0))
-    db.execute(
-        """UPDATE wines SET name=?, year=?, type=?, region=?, quantity=?, rating=?,
-           notes=?, image=?, purchased_at=?, price=?, drink_from=?, drink_until=?, location=?,
-           grape=?, vivino_id=?, bottle_format=?,
-           maturity_data=?, taste_profile=?, food_pairings=?, producer=?, alcohol_pct=?
-           WHERE id=?""",
-        (
-            request.form["name"].strip(),
-            request.form.get("year") or None,
-            request.form.get("type"),
-            request.form.get("region", "").strip(),
-            new_quantity,
-            int(request.form.get("rating", 0)),
-            request.form.get("notes", "").strip(),
-            image,
-            request.form.get("purchased_at", "").strip() or None,
-            float(price_raw) if price_raw else None,
-            request.form.get("drink_from") or None,
-            request.form.get("drink_until") or None,
-            request.form.get("location", "").strip() or None,
-            request.form.get("grape", "").strip() or None,
-            int(vivino_raw) if vivino_raw else None,
-            float(bottle_format_raw) if bottle_format_raw else 0.75,
-            maturity_data_raw,
-            taste_profile_raw,
-            food_pairings_raw,
-            producer_raw,
-            alcohol_val,
-            wine_id,
-        ),
-    )
+    update_wine(db, wine_id, {
+        "name": request.form["name"].strip(),
+        "year": request.form.get("year") or None,
+        "type": request.form.get("type"),
+        "region": request.form.get("region", "").strip(),
+        "quantity": new_quantity,
+        "rating": int(request.form.get("rating", 0)),
+        "notes": request.form.get("notes", "").strip(),
+        "image": image,
+        "purchased_at": request.form.get("purchased_at", "").strip() or None,
+        "price": float(price_raw) if price_raw else None,
+        "drink_from": request.form.get("drink_from") or None,
+        "drink_until": request.form.get("drink_until") or None,
+        "location": request.form.get("location", "").strip() or None,
+        "grape": request.form.get("grape", "").strip() or None,
+        "vivino_id": int(vivino_raw) if vivino_raw else None,
+        "bottle_format": float(bottle_format_raw) if bottle_format_raw else 0.75,
+        "maturity_data": maturity_data_raw,
+        "taste_profile": taste_profile_raw,
+        "food_pairings": food_pairings_raw,
+        "producer": producer_raw,
+        "alcohol_pct": alcohol_val,
+    })
     # Log quantity changes
     if new_quantity != old_quantity:
         undone = False
@@ -1038,10 +1038,7 @@ def edit(wine_id):
                 undone = True
         if not undone:
             action = "consumed" if new_quantity < old_quantity else "restocked"
-            db.execute(
-                "INSERT INTO timeline (wine_id, action, quantity, timestamp) VALUES (?,?,?,?)",
-                (wine_id, action, abs(new_quantity - old_quantity), datetime.now().isoformat()),
-            )
+            log_timeline(db, wine_id, action, abs(new_quantity - old_quantity))
     db.commit()
     if is_ajax():
         return jsonify({"ok": True, "wine": wine_json(wine_id), "stats": stats_json()})
@@ -1067,44 +1064,19 @@ def duplicate(wine_id):
             new_image = f"{uuid.uuid4().hex}.{ext}"
             shutil.copy2(src, os.path.join(UPLOAD_DIR, new_image))
 
-    db.execute(
-        """INSERT INTO wines (name, year, type, region, quantity, rating, notes, image, added,
-           purchased_at, price, drink_from, drink_until, location, grape, vivino_id, bottle_format,
-           maturity_data, taste_profile, food_pairings, producer, alcohol_pct)
-           VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
-        (
-            wine["name"],
-            new_year,
-            wine["type"],
-            wine["region"],
-            int(request.form.get("quantity", wine["quantity"])),
-            wine["rating"],
-            wine["notes"],
-            new_image,
-            str(date.today()),
-            wine["purchased_at"],
-            wine["price"],
-            wine["drink_from"],
-            wine["drink_until"],
-            wine["location"],
-            wine["grape"],
-            wine["vivino_id"],
-            wine["bottle_format"] if wine["bottle_format"] is not None else 0.75,
-            wine["maturity_data"],
-            wine["taste_profile"],
-            wine["food_pairings"],
-            wine["producer"],
-            wine["alcohol_pct"],
-        ),
-    )
-    db.commit()
-    new_id = db.execute("SELECT last_insert_rowid()").fetchone()[0]
-    # Log the duplicated wine as added
     dup_qty = int(request.form.get("quantity", wine["quantity"]))
-    db.execute(
-        "INSERT INTO timeline (wine_id, action, quantity, timestamp) VALUES (?,?,?,?)",
-        (new_id, "added", dup_qty, datetime.now().isoformat()),
-    )
+    values = dict(wine)
+    values.pop("id")
+    values.update({
+        "year": new_year,
+        "quantity": dup_qty,
+        "image": new_image,
+        "added": str(date.today()),
+        "bottle_format": wine["bottle_format"] if wine["bottle_format"] is not None else 0.75,
+    })
+    new_id = insert_wine(db, values)
+    db.commit()
+    log_timeline(db, new_id, "added", dup_qty)
     db.commit()
     if is_ajax():
         return jsonify({"ok": True, "wine": wine_json(new_id), "stats": stats_json()})
@@ -1121,10 +1093,7 @@ def delete(wine_id):
     # Log removal before deleting. The image file stays on disk so the
     # deletion can be undone; orphaned files are swept on app start.
     if wine:
-        db.execute(
-            "INSERT INTO timeline (wine_id, action, quantity, timestamp) VALUES (?,?,?,?)",
-            (wine_id, "removed", wine["quantity"] or 0, datetime.now().isoformat()),
-        )
+        log_timeline(db, wine_id, "removed", wine["quantity"] or 0)
         _DELETED_WINES[wine_id] = dict(wine)
         while len(_DELETED_WINES) > 20:
             _DELETED_WINES.pop(next(iter(_DELETED_WINES)))
@@ -2321,11 +2290,7 @@ def api_chat_sessions_list():
     db.commit()
     session_id = cur.lastrowid
 
-    # Log to timeline
-    db.execute(
-        "INSERT INTO timeline (wine_id, action, quantity, timestamp) VALUES (?, ?, ?, ?)",
-        (0, "chat", 1, now),
-    )
+    log_timeline(db, 0, "chat", 1, now)
     db.commit()
 
     return jsonify(ok=True, session={
@@ -2733,11 +2698,11 @@ def _process_chat_add_wine(response_text, session_id, session_images, db):
         except (ValueError, TypeError):
             year = None
 
-    price = data.get("price", 0)
+    price = data.get("price")
     try:
-        price = float(price) if price else 0
+        price = float(price) if price else None
     except (ValueError, TypeError):
-        price = 0
+        price = None
 
     rating = data.get("rating", 0)
     try:
@@ -2763,39 +2728,26 @@ def _process_chat_add_wine(response_text, session_id, session_images, db):
     except (ValueError, TypeError):
         drink_until = None
 
-    db.execute(
-        """INSERT INTO wines
-           (name, year, type, region, quantity, rating, notes, image, added,
-            purchased_at, price, drink_from, drink_until, location, grape, vivino_id, bottle_format)
-           VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
-        (
-            name,
-            year,
-            wine_type,
-            data.get("region", ""),
-            quantity,
-            rating,
-            data.get("notes", ""),
-            wine_image,
-            now,
-            data.get("purchased_at", ""),
-            price,
-            drink_from,
-            drink_until,
-            data.get("location", ""),
-            data.get("grape", ""),
-            None,  # vivino_id
-            0.75,  # bottle_format
-        ),
-    )
+    wine_id = insert_wine(db, {
+        "name": name,
+        "year": year,
+        "type": wine_type,
+        "region": data.get("region", ""),
+        "quantity": quantity,
+        "rating": rating,
+        "notes": data.get("notes", ""),
+        "image": wine_image,
+        "added": now,
+        "purchased_at": data.get("purchased_at") or None,
+        "price": price,
+        "drink_from": drink_from,
+        "drink_until": drink_until,
+        "location": data.get("location") or None,
+        "grape": data.get("grape") or None,
+        "bottle_format": 0.75,
+    })
     db.commit()
-    wine_id = db.execute("SELECT last_insert_rowid()").fetchone()[0]
-
-    # Log to timeline
-    db.execute(
-        "INSERT INTO timeline (wine_id, action, quantity, timestamp) VALUES (?, ?, ?, ?)",
-        (wine_id, "added", quantity, datetime.now().isoformat()),
-    )
+    log_timeline(db, wine_id, "added", quantity)
     db.commit()
 
     # Enrichment pass: the chat ADD_WINE block is intentionally small and
@@ -2907,15 +2859,9 @@ def _process_chat_edit_wine(response_text, db):
             updates["quantity"] = new_qty
             # Log quantity changes
             if new_qty < old_qty:
-                db.execute(
-                    "INSERT INTO timeline (wine_id, action, quantity, timestamp) VALUES (?, ?, ?, ?)",
-                    (wine_id, "consumed", old_qty - new_qty, datetime.now().isoformat()),
-                )
+                log_timeline(db, wine_id, "consumed", old_qty - new_qty)
             elif new_qty > old_qty:
-                db.execute(
-                    "INSERT INTO timeline (wine_id, action, quantity, timestamp) VALUES (?, ?, ?, ?)",
-                    (wine_id, "restocked", new_qty - old_qty, datetime.now().isoformat()),
-                )
+                log_timeline(db, wine_id, "restocked", new_qty - old_qty)
         except (ValueError, TypeError):
             pass
     if "rating" in data:
@@ -2938,9 +2884,7 @@ def _process_chat_edit_wine(response_text, db):
     if not updates:
         return None
 
-    set_clause = ", ".join(f"{k} = ?" for k in updates)
-    values = list(updates.values()) + [wine_id]
-    db.execute(f"UPDATE wines SET {set_clause} WHERE id = ?", values)
+    update_wine(db, wine_id, updates)
     db.commit()
 
     return {
@@ -2979,21 +2923,14 @@ def _process_chat_delete_wine(response_text, db):
 
     wine_name = wine["name"]
     wine_year = wine["year"]
-    wine_qty = wine["quantity"] or 0
 
-    # Delete wine image if exists
-    if wine["image"]:
-        img_path = os.path.join(UPLOAD_DIR, wine["image"])
-        if os.path.isfile(img_path):
-            os.remove(img_path)
-
+    # Same undo behavior as the /delete route: log removal, stash the row,
+    # keep the image on disk (orphaned files are swept on app start).
+    log_timeline(db, wine_id, "removed", wine["quantity"] or 0)
+    _DELETED_WINES[wine_id] = dict(wine)
+    while len(_DELETED_WINES) > 20:
+        _DELETED_WINES.pop(next(iter(_DELETED_WINES)))
     db.execute("DELETE FROM wines WHERE id = ?", (wine_id,))
-    # Log to timeline
-    if wine_qty > 0:
-        db.execute(
-            "INSERT INTO timeline (wine_id, action, quantity, timestamp) VALUES (?, ?, ?, ?)",
-            (wine_id, "removed", wine_qty, datetime.now().isoformat()),
-        )
     db.commit()
 
     return {"action": "deleted", "id": wine_id, "name": wine_name, "year": wine_year}
@@ -3052,11 +2989,7 @@ def api_chat():
             )
             db.commit()
             session_id = cur.lastrowid
-            # Log to timeline
-            db.execute(
-                "INSERT INTO timeline (wine_id, action, quantity, timestamp) VALUES (?, ?, ?, ?)",
-                (0, "chat", 1, now),
-            )
+            log_timeline(db, 0, "chat", 1, now)
             db.commit()
         else:
             # Verify session exists

@@ -1735,6 +1735,31 @@ class TestChatWineEditing:
 
     @patch("app._call_chat")
     @patch("app.load_options")
+    def test_chat_delete_is_restorable(self, mock_opts, mock_chat, client, sample_wine):
+        """A wine deleted via chat can be restored like one deleted via /delete."""
+        mock_opts.return_value = self.CHAT_OPTS
+        wine_id = sample_wine["wine"]["id"]
+        mock_chat.return_value = (
+            'Gelöscht!\n[DELETE_WINE]\n{"id": ' + str(wine_id) + '}\n[/DELETE_WINE]'
+        )
+
+        client.post(
+            "/api/chat",
+            data=json.dumps({"message": "Delete it", "edit_wines": True}),
+            content_type="application/json",
+        )
+        assert client.get(f"/api/wine/{wine_id}").status_code == 404
+
+        resp = client.post(f"/api/wine/{wine_id}/restore")
+        data = json.loads(resp.data)
+        assert data["ok"] is True
+        assert data["wine"]["name"] == sample_wine["wine"]["name"]
+
+        timeline = client.get("/api/timeline").get_json()
+        assert not [e for e in timeline["entries"] if e["action"] == "removed"]
+
+    @patch("app._call_chat")
+    @patch("app.load_options")
     def test_chat_readonly_cannot_trigger_wine_actions(self, mock_opts, mock_chat, client, sample_wine):
         """Readonly users must not trigger wine actions via chat, even with edit_wines=true."""
         import app as wine_app
