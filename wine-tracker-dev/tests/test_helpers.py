@@ -84,6 +84,27 @@ class TestIsAiConfigured:
             {"ai_provider": "ollama", "ollama_host": ""}
         ) is False
 
+    def test_openai_compatible_with_base_url_and_model(self):
+        assert wine_app._is_ai_configured(
+            {"ai_provider": "openai_compatible",
+             "openai_compatible_base_url": "http://localhost:11434/v1",
+             "openai_compatible_model": "llama3.2"}
+        ) is True
+
+    def test_openai_compatible_without_model(self):
+        assert wine_app._is_ai_configured(
+            {"ai_provider": "openai_compatible",
+             "openai_compatible_base_url": "http://localhost:11434/v1",
+             "openai_compatible_model": ""}
+        ) is False
+
+    def test_openai_compatible_without_base_url(self):
+        assert wine_app._is_ai_configured(
+            {"ai_provider": "openai_compatible",
+             "openai_compatible_base_url": "",
+             "openai_compatible_model": "llama3.2"}
+        ) is False
+
     def test_unknown_provider(self):
         assert wine_app._is_ai_configured({"ai_provider": "unknown"}) is False
 
@@ -227,6 +248,7 @@ class TestEnvConfig:
         "OPENAI_API_KEY", "OPENAI_MODEL",
         "OPENROUTER_API_KEY", "OPENROUTER_MODEL",
         "OLLAMA_HOST", "OLLAMA_MODEL",
+        "OPENAI_COMPATIBLE_BASE_URL", "OPENAI_COMPATIBLE_API_KEY", "OPENAI_COMPATIBLE_MODEL",
     ]
 
     def _clear_env(self, monkeypatch):
@@ -474,6 +496,13 @@ class TestChatOpts:
     def test_unknown_provider_unchanged(self):
         opts = {"ai_provider": "none", "chat_model": "gpt-big"}
         assert wine_app.chat_opts(opts) == opts
+
+    def test_chat_model_overrides_openai_compatible_model(self):
+        opts = {"ai_provider": "openai_compatible",
+                "openai_compatible_model": "llama3.2", "chat_model": "qwen3"}
+        out = wine_app.chat_opts(opts)
+        assert out["openai_compatible_model"] == "qwen3"
+        assert opts["openai_compatible_model"] == "llama3.2"
 
 
 class TestExplicitProviderNone:

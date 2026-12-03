@@ -75,7 +75,7 @@ label recognition, maturity/taste/food enrichment and the sommelier chat.
 
 | Option | Default | Description |
 |--------|---------|-------------|
-| `ai_provider` | `none` | `none`, `anthropic`, `openai`, `openrouter`, `ollama`, `minimax`, `mistral` |
+| `ai_provider` | `none` | `none`, `anthropic`, `openai`, `openrouter`, `ollama`, `minimax`, `mistral`, `openai_compatible` |
 | `anthropic_api_key` | _(empty)_ | Claude API key from [console.anthropic.com](https://console.anthropic.com) |
 | `anthropic_model` | `claude-opus-4-8` | Anthropic model identifier |
 | `openai_api_key` | _(empty)_ | OpenAI API key from [platform.openai.com](https://platform.openai.com) |
@@ -88,6 +88,9 @@ label recognition, maturity/taste/food enrichment and the sommelier chat.
 | `minimax_model` | `MiniMax-M3` | MiniMax model, vision-capable despite the name |
 | `mistral_api_key` | _(empty)_ | Mistral API key from [console.mistral.ai](https://console.mistral.ai) |
 | `mistral_model` | `mistral-medium-latest` | Mistral model, use a Pixtral model for label recognition |
+| `openai_compatible_base_url` | _(empty)_ | Base URL of any OpenAI-compatible API, e.g. `http://localhost:11434/v1` (Ollama), LM Studio, vLLM |
+| `openai_compatible_api_key` | _(empty)_ | Optional - many local servers need no key |
+| `openai_compatible_model` | _(empty)_ | Model identifier as the server expects it |
 | `chat_model` | _(empty)_ | Separate model for the sommelier chat only. Empty means the chat uses the provider model above. |
 
 > **Tip:** Ollama runs fully local and requires no API key. Pull a vision model

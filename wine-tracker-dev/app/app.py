@@ -74,6 +74,7 @@ AI_SETTING_KEYS = {
     "ollama_model",
     "minimax_api_key", "minimax_model",
     "mistral_api_key", "mistral_model",
+    "openai_compatible_base_url", "openai_compatible_api_key", "openai_compatible_model",
 }
 
 
@@ -96,6 +97,9 @@ def load_options():
         "minimax_model": "MiniMax-M3",
         "mistral_api_key": "",
         "mistral_model": "mistral-medium-latest",
+        "openai_compatible_base_url": "",
+        "openai_compatible_api_key": "",
+        "openai_compatible_model": "",
     }
     provider_explicit = False
     try:
@@ -123,6 +127,9 @@ def load_options():
         "MINIMAX_MODEL": "minimax_model",
         "MISTRAL_API_KEY": "mistral_api_key",
         "MISTRAL_MODEL": "mistral_model",
+        "OPENAI_COMPATIBLE_BASE_URL": "openai_compatible_base_url",
+        "OPENAI_COMPATIBLE_API_KEY": "openai_compatible_api_key",
+        "OPENAI_COMPATIBLE_MODEL": "openai_compatible_model",
         "CHAT_MODEL": "chat_model",
     }
     for env_key, opt_key in env_map.items():
@@ -167,6 +174,9 @@ def _is_ai_configured(opts):
         return bool(opts.get("minimax_api_key", "").strip())
     elif provider == "mistral":
         return bool(opts.get("mistral_api_key", "").strip())
+    elif provider == "openai_compatible":
+        return bool(opts.get("openai_compatible_base_url", "").strip()
+                    and opts.get("openai_compatible_model", "").strip())
     return False
 
 
@@ -176,7 +186,7 @@ def chat_opts(opts):
     if not chat_model:
         return opts
     provider = opts.get("ai_provider", "none").strip().lower()
-    if provider in ("anthropic", "openai", "openrouter", "ollama", "minimax", "mistral"):
+    if provider in ("anthropic", "openai", "openrouter", "ollama", "minimax", "mistral", "openai_compatible"):
         opts = dict(opts)
         opts[f"{provider}_model"] = chat_model
     return opts
@@ -1661,6 +1671,25 @@ def _call_openrouter(image_b64, media_type, prompt, opts):
     return response.choices[0].message.content
 
 
+def _call_openai_compatible(image_b64, media_type, prompt, opts):
+    """Call any OpenAI-compatible API (Ollama /v1, LM Studio, vLLM, ...)."""
+    from openai import OpenAI
+    base_url = opts.get("openai_compatible_base_url", "").strip().rstrip("/")
+    api_key = opts.get("openai_compatible_api_key", "").strip() or "none"
+    model = opts.get("openai_compatible_model", "").strip()
+    client = OpenAI(api_key=api_key, base_url=base_url)
+    content = []
+    if image_b64:
+        content.append({"type": "image_url", "image_url": {"url": f"data:{media_type};base64,{image_b64}"}})
+    content.append({"type": "text", "text": prompt})
+    response = client.chat.completions.create(
+        model=model,
+        messages=[{"role": "user", "content": content}],
+        max_tokens=1024,
+    )
+    return response.choices[0].message.content
+
+
 def _call_ollama(image_b64, media_type, prompt, opts):
     """Call local Ollama API (vision or text-only)."""
     import requests as req
@@ -1786,6 +1815,29 @@ def _call_chat_openrouter(messages, system_prompt, opts, image_b64=None, media_t
     return response.choices[0].message.content
 
 
+def _call_chat_openai_compatible(messages, system_prompt, opts, image_b64=None, media_type=None):
+    """Chat via any OpenAI-compatible API (multi-turn, with optional image)."""
+    from openai import OpenAI
+    base_url = opts.get("openai_compatible_base_url", "").strip().rstrip("/")
+    api_key = opts.get("openai_compatible_api_key", "").strip() or "none"
+    model = opts.get("openai_compatible_model", "").strip()
+    client = OpenAI(api_key=api_key, base_url=base_url)
+    if image_b64 and messages:
+        last = messages[-1]
+        if last["role"] == "user":
+            messages = messages[:-1] + [{"role": "user", "content": [
+                {"type": "image_url", "image_url": {"url": f"data:{media_type};base64,{image_b64}"}},
+                {"type": "text", "text": last["content"]},
+            ]}]
+    full_messages = [{"role": "system", "content": system_prompt}] + messages
+    response = client.chat.completions.create(
+        model=model,
+        messages=full_messages,
+        max_tokens=2048,
+    )
+    return response.choices[0].message.content
+
+
 def _call_chat_ollama(messages, system_prompt, opts, image_b64=None, media_type=None):
     """Chat via local Ollama (multi-turn, with optional image)."""
     import requests as req
@@ -1858,6 +1910,7 @@ def _call_chat(provider, messages, system_prompt, opts, image_b64=None, media_ty
         "ollama": _call_chat_ollama,
         "minimax": _call_chat_minimax,
         "mistral": _call_chat_mistral,
+        "openai_compatible": _call_chat_openai_compatible,
     }
     fn = dispatch.get(provider)
     if not fn:
@@ -1991,6 +2044,7 @@ Rules:
             "ollama": _call_ollama,
             "minimax": _call_minimax,
             "mistral": _call_mistral,
+            "openai_compatible": _call_openai_compatible,
         }
         call_fn = dispatch.get(provider)
         if not call_fn:
@@ -2322,6 +2376,7 @@ def _analyze_wine_from_context(opts, image_b64, media_type, wine_context):
         "ollama": _call_ollama,
         "minimax": _call_minimax,
         "mistral": _call_mistral,
+        "openai_compatible": _call_openai_compatible,
     }
     call_fn = dispatch.get(provider)
     if not call_fn:
@@ -2476,10 +2531,10 @@ def _preset_row_to_dict(row):
 
 AI_KEY_FIELDS = {
     "anthropic_api_key", "openai_api_key", "openrouter_api_key",
-    "minimax_api_key", "mistral_api_key",
+    "minimax_api_key", "mistral_api_key", "openai_compatible_api_key",
 }
 
-AI_PROVIDERS = ("anthropic", "openai", "openrouter", "ollama", "minimax", "mistral")
+AI_PROVIDERS = ("anthropic", "openai", "openrouter", "ollama", "minimax", "mistral", "openai_compatible")
 
 
 def _ai_settings_forbidden():
@@ -2500,6 +2555,7 @@ def api_ai_settings_get():
         "ai_provider": opts.get("ai_provider", "none"),
         "chat_model": opts.get("chat_model", ""),
         "ollama_host": opts.get("ollama_host", ""),
+        "openai_compatible_base_url": opts.get("openai_compatible_base_url", ""),
     }
     for p in AI_PROVIDERS:
         settings[f"{p}_model"] = opts.get(f"{p}_model", "")
@@ -2555,6 +2611,7 @@ def api_ai_settings_test():
         "ollama": _call_chat_ollama,
         "minimax": _call_chat_minimax,
         "mistral": _call_chat_mistral,
+        "openai_compatible": _call_chat_openai_compatible,
     }
     try:
         reply = dispatch[provider](
@@ -2607,6 +2664,17 @@ def _list_provider_models(provider, opts):
         resp = req.get(f"{host}/api/tags", timeout=10, verify=verify)
         resp.raise_for_status()
         return sorted(m["name"] for m in resp.json().get("models", []))
+    if provider == "openai_compatible":
+        base_url = opts.get("openai_compatible_base_url", "").strip().rstrip("/")
+        if not base_url:
+            return None
+        headers = {}
+        key = opts.get("openai_compatible_api_key", "").strip()
+        if key:
+            headers["Authorization"] = f"Bearer {key}"
+        resp = req.get(f"{base_url}/models", timeout=10, headers=headers, verify=verify)
+        resp.raise_for_status()
+        return sorted(m["id"] for m in resp.json().get("data", []))
     if provider == "minimax":
         return []
     return None

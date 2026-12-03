@@ -181,6 +181,7 @@ function aiSettingsLoad() {
       document.getElementById('aiProviderSelect').value = data.settings.ai_provider || 'none';
       document.getElementById('aiChatModelInput').value = data.settings.chat_model || '';
       document.getElementById('aiHostInput').value = data.settings.ollama_host || '';
+      document.getElementById('aiBaseUrlInput').value = data.settings.openai_compatible_base_url || '';
       aiSettingsProviderChanged();
     })
     .catch(function() {});
@@ -193,6 +194,7 @@ function aiSettingsProviderChanged() {
   if (p === 'none' || !_aiSettings) return;
   document.getElementById('aiKeyRow').style.display = p === 'ollama' ? 'none' : '';
   document.getElementById('aiHostRow').style.display = p === 'ollama' ? '' : 'none';
+  document.getElementById('aiBaseUrlRow').style.display = p === 'openai_compatible' ? '' : 'none';
   document.getElementById('aiModelInput').value = _aiSettings.settings[p + '_model'] || '';
   var keyInput = document.getElementById('aiApiKeyInput');
   keyInput.value = '';
@@ -312,6 +314,7 @@ function aiSettingsSave(cb) {
   if (p !== 'none') {
     payload[p + '_model'] = document.getElementById('aiModelInput').value;
     if (p === 'ollama') payload.ollama_host = document.getElementById('aiHostInput').value;
+    if (p === 'openai_compatible') payload.openai_compatible_base_url = document.getElementById('aiBaseUrlInput').value;
     var key = document.getElementById('aiApiKeyInput').value.trim();
     if (key) payload[p + '_api_key'] = key;
   }

@@ -170,6 +170,7 @@
               <option value="ollama">Ollama</option>
               <option value="minimax">MiniMax</option>
               <option value="mistral">Mistral</option>
+              <option value="openai_compatible">{{ t.ai_provider_openai_compatible }}</option>
             </select>
           </div>
         </div>
@@ -185,6 +186,12 @@
             <div class="settings-row-label">Ollama Host</div>
             <div class="settings-row-control">
               <input type="text" id="aiHostInput" class="ai-field" placeholder="http://localhost:11434">
+            </div>
+          </div>
+          <div class="settings-row" id="aiBaseUrlRow" style="display:none">
+            <div class="settings-row-label">Base URL</div>
+            <div class="settings-row-control">
+              <input type="text" id="aiBaseUrlInput" class="ai-field" placeholder="http://localhost:11434/v1">
             </div>
           </div>
           <div class="settings-row">
