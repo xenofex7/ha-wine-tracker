@@ -565,7 +565,7 @@ function appToast(message, kind) {
   if (!el) {
     el = document.createElement('div');
     el.id = 'appToast';
-    el.className = 'qty-undo-toast';
+    el.className = 'app-toast';
     el.style.display = 'none';
     el.innerHTML = '<span></span>';
     document.body.appendChild(el);

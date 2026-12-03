@@ -716,11 +716,11 @@ function showReloadToast(msg, success) {
   if (!toast) {
     toast = document.createElement('div');
     toast.id = 'reloadToast';
-    toast.className = 'reload-toast';
+    toast.className = 'app-toast';
     document.body.appendChild(toast);
   }
   toast.textContent = msg;
-  toast.className = 'reload-toast ' + (success ? 'success' : 'neutral');
+  toast.className = 'app-toast' + (success ? ' success' : '');
   toast.style.display = 'block';
   toast.style.opacity = '1';
   setTimeout(function() {
