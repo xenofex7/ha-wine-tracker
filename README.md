@@ -209,7 +209,7 @@ the maturity/taste/food enrichment and the sommelier chat.
 
 | Option | ENV | Default | Description |
 |--------|-----|---------|-------------|
-| `ai_provider` | `AI_PROVIDER` | `none` | `none`, `anthropic`, `openai`, `openrouter`, `ollama`, `minimax`, `mistral` |
+| `ai_provider` | `AI_PROVIDER` | `none` | `none`, `anthropic`, `openai`, `openrouter`, `ollama`, `minimax`, `mistral`, `openai_compatible` |
 | `anthropic_api_key` | `ANTHROPIC_API_KEY` | _(empty)_ | Key from [console.anthropic.com](https://console.anthropic.com) |
 | `anthropic_model` | `ANTHROPIC_MODEL` | `claude-opus-4-8` | Anthropic model identifier |
 | `openai_api_key` | `OPENAI_API_KEY` | _(empty)_ | Key from [platform.openai.com](https://platform.openai.com) |
@@ -222,6 +222,9 @@ the maturity/taste/food enrichment and the sommelier chat.
 | `minimax_model` | `MINIMAX_MODEL` | `MiniMax-M3` | MiniMax model, vision-capable despite the name |
 | `mistral_api_key` | `MISTRAL_API_KEY` | _(empty)_ | Key from [console.mistral.ai](https://console.mistral.ai) |
 | `mistral_model` | `MISTRAL_MODEL` | `mistral-medium-latest` | Mistral model, use a Pixtral model for label recognition |
+| `openai_compatible_base_url` | `OPENAI_COMPATIBLE_BASE_URL` | _(empty)_ | Base URL of any OpenAI-compatible API, e.g. `http://localhost:11434/v1` |
+| `openai_compatible_api_key` | `OPENAI_COMPATIBLE_API_KEY` | _(empty)_ | Optional - many local servers need no key |
+| `openai_compatible_model` | `OPENAI_COMPATIBLE_MODEL` | _(empty)_ | Model identifier as the server expects it |
 | `chat_model` | `CHAT_MODEL` | _(empty)_ | Separate model for the sommelier chat only. Empty means the chat uses the model above. |
 
 Provider notes:
@@ -233,6 +236,11 @@ Provider notes:
 - **Mistral** needs a vision model for label recognition, for example
   `mistral-medium-latest` or `pixtral-12b-latest`. Text-only models such as
   `mistral-large-latest` still work for the sommelier chat.
+- **OpenAI-compatible** talks to any server that speaks the OpenAI chat
+  completions API: Ollama's `/v1` endpoint, LM Studio, vLLM, LiteLLM and
+  similar. Set the base URL including the version path (for Ollama
+  `http://host:11434/v1`) and the model name the server expects; the key is
+  only needed when the server enforces one.
 - **MiniMax** speaks the OpenAI-compatible API. `MiniMax-M3` accepts image
   input; the older `MiniMax-VL-01` name is no longer accepted.
 - A typical label analysis costs around 2,500 tokens. Check your provider's

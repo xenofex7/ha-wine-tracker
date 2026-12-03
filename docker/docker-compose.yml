@@ -50,6 +50,11 @@ services:
       # - MISTRAL_API_KEY=...
       # - MISTRAL_MODEL=mistral-medium-latest
 
+      # Any OpenAI-compatible server (Ollama /v1, LM Studio, vLLM, ...):
+      # - OPENAI_COMPATIBLE_BASE_URL=http://host.docker.internal:11434/v1
+      # - OPENAI_COMPATIBLE_API_KEY=
+      # - OPENAI_COMPATIBLE_MODEL=llama3.2-vision
+
       # Separate model for the sommelier chat only (empty = same model
       # as label recognition):
       # - CHAT_MODEL=

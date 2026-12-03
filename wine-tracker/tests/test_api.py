@@ -126,6 +126,40 @@ class TestAnalyzeWine:
         assert data["ok"] is True
         assert data["fields"]["name"] == "Test Wine"
 
+    @patch("app._call_openai_compatible")
+    @patch("app.load_options")
+    def test_openai_compatible_provider(self, mock_opts, mock_call, client):
+        """Should use the OpenAI-compatible endpoint when configured."""
+        mock_opts.return_value = {
+            **wine_app.HA_OPTIONS,
+            "ai_provider": "openai_compatible",
+            "openai_compatible_base_url": "http://localhost:11434/v1",
+            "openai_compatible_model": "llama3.2",
+        }
+        mock_call.return_value = json.dumps({
+            "name": "Local Wine",
+            "wine_type": "Rotwein",
+            "vintage": 2021,
+            "region": "Pfalz",
+            "grape": "Spätburgunder",
+            "price": None,
+            "notes": "",
+            "drink_from": None,
+            "drink_until": None,
+            "bottle_format": None,
+        })
+
+        fake_image = (io.BytesIO(b"\x89PNG\r\n\x1a\n" + b"\x00" * 100), "test.jpg")
+        resp = client.post(
+            "/api/analyze-wine",
+            data={"image": fake_image},
+            content_type="multipart/form-data",
+        )
+        assert resp.status_code == 200
+        data = json.loads(resp.data)
+        assert data["ok"] is True
+        assert data["fields"]["name"] == "Local Wine"
+
     @patch("app._call_minimax")
     @patch("app.load_options")
     def test_minimax_provider(self, mock_opts, mock_call, client):
@@ -1911,6 +1945,26 @@ class TestAiModelList:
         resp = client.get("/api/ai-settings/models?provider=minimax")
         assert resp.status_code == 200
         assert resp.get_json()["models"] == []
+
+    @patch("requests.get")
+    def test_openai_compatible_models_unfiltered(self, mock_get, client):
+        """The generic endpoint lists all model ids and sends the stored key."""
+        client.post("/api/ai-settings", json={
+            "openai_compatible_base_url": "http://localhost:11434/v1",
+            "openai_compatible_api_key": "sk-local",
+        })
+        mock_get.return_value = self._mock_json(
+            {"data": [{"id": "qwen3"}, {"id": "llama3.2"}]}
+        )
+        resp = client.get("/api/ai-settings/models?provider=openai_compatible")
+        assert resp.get_json()["models"] == ["llama3.2", "qwen3"]
+        assert mock_get.call_args.args[0] == "http://localhost:11434/v1/models"
+        assert mock_get.call_args.kwargs["headers"]["Authorization"] == "Bearer sk-local"
+
+    def test_openai_compatible_models_without_base_url(self, client):
+        resp = client.get("/api/ai-settings/models?provider=openai_compatible")
+        assert resp.status_code == 400
+        assert resp.get_json()["error"] == "not_configured"
 
     @patch("requests.get")
     def test_upstream_error_returns_502(self, mock_get, client):

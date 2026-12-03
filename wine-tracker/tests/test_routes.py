@@ -1573,6 +1573,39 @@ class TestAiSettings:
         resp = client.post("/api/ai-settings/test", headers=self.XHR)
         assert resp.status_code == 400
 
+    def test_openai_compatible_save_and_get(self, client):
+        """Base URL, key and model round-trip; GET exposes the base URL."""
+        client.post("/api/ai-settings", json={
+            "ai_provider": "openai_compatible",
+            "openai_compatible_base_url": "http://localhost:11434/v1",
+            "openai_compatible_api_key": "sk-local",
+            "openai_compatible_model": "llama3.2",
+        })
+        import app as wine_app
+        opts = wine_app.load_options()
+        assert opts["ai_provider"] == "openai_compatible"
+        assert opts["openai_compatible_base_url"] == "http://localhost:11434/v1"
+        assert opts["openai_compatible_model"] == "llama3.2"
+        assert wine_app._is_ai_configured(opts) is True
+        data = client.get("/api/ai-settings").get_json()
+        assert data["settings"]["openai_compatible_base_url"] == "http://localhost:11434/v1"
+        assert data["settings"]["openai_compatible_model"] == "llama3.2"
+        assert data["keys"]["openai_compatible_api_key"] is True
+        assert "sk-local" not in json.dumps(data)
+
+    def test_test_endpoint_openai_compatible(self, client):
+        """The test endpoint dispatches to the OpenAI-compatible chat call."""
+        client.post("/api/ai-settings", json={
+            "ai_provider": "openai_compatible",
+            "openai_compatible_base_url": "http://localhost:11434/v1",
+            "openai_compatible_model": "llama3.2",
+        })
+        with patch("app._call_chat_openai_compatible", return_value="OK") as mock_call:
+            resp = client.post("/api/ai-settings/test", headers=self.XHR)
+        assert resp.get_json()["ok"] is True
+        opts_used = mock_call.call_args[0][2]
+        assert opts_used["openai_compatible_base_url"] == "http://localhost:11434/v1"
+
     def test_saved_none_disables_ai_despite_stored_key(self, client):
         """Choosing "Deaktiviert" in the UI must stick even when a key exists."""
         client.post("/api/ai-settings", json={"anthropic_api_key": "sk-test"})

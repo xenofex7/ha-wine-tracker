@@ -36,11 +36,14 @@ options:
   minimax_model: "MiniMax-M3"
   mistral_api_key: ""
   mistral_model: "mistral-medium-latest"
+  openai_compatible_base_url: ""
+  openai_compatible_api_key: ""
+  openai_compatible_model: ""
   chat_model: ""
 schema:
   currency: str
   language: str
-  ai_provider: list(none|anthropic|openai|openrouter|ollama|minimax|mistral)
+  ai_provider: list(none|anthropic|openai|openrouter|ollama|minimax|mistral|openai_compatible)
   anthropic_api_key: str?
   anthropic_model: str?
   openai_api_key: str?
@@ -53,6 +56,9 @@ schema:
   minimax_model: str?
   mistral_api_key: str?
   mistral_model: str?
+  openai_compatible_base_url: str?
+  openai_compatible_api_key: str?
+  openai_compatible_model: str?
   chat_model: str?
 map:
   - share:rw
