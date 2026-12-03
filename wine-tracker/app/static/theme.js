@@ -129,6 +129,42 @@ function toggleChatEditWines(enabled) {
   localStorage.setItem('chatEditWines', enabled ? '1' : '0');
 }
 
+// ── Settings controls (shared) ───────────────────────────────────────────────
+// Base handlers persist the preference and sync the control states.
+// index.html overrides setViewMode/setShowEmptyDefault with versions
+// that also re-render the wine grid.
+function _syncViewModeRadios(mode) {
+  document.querySelectorAll('.view-mode-radio input[name="viewMode"]').forEach(function(r) {
+    r.checked = (r.value === mode);
+  });
+}
+
+function initSettingsControls() {
+  _syncViewModeRadios(localStorage.getItem('wineViewMode') || 'cards');
+  var adv = document.getElementById('advancedFilterDefaultToggle');
+  if (adv) adv.checked = localStorage.getItem('wine-advanced-filter-default') === '1';
+  var se = document.getElementById('showEmptyDefaultToggle');
+  if (se) se.checked = localStorage.getItem('wine-show-empty') === '1';
+  initChatRecordingToggle();
+}
+
+function setViewMode(mode) {
+  localStorage.setItem('wineViewMode', mode);
+  _syncViewModeRadios(mode);
+}
+
+function setAdvancedFilterDefault(enabled) {
+  if (enabled) localStorage.setItem('wine-advanced-filter-default', '1');
+  else localStorage.removeItem('wine-advanced-filter-default');
+}
+
+function setShowEmptyDefault(enabled) {
+  if (enabled) localStorage.setItem('wine-show-empty', '1');
+  else localStorage.removeItem('wine-show-empty');
+}
+
+document.addEventListener('DOMContentLoaded', initSettingsControls);
+
 // ── Settings modal tabs ──────────────────────────────────────────────────────
 
 function switchSettingsTab(name) {

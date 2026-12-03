@@ -613,7 +613,7 @@ function editWine(id) {
     var show = wines.slice(0, MAX_SHOW);
     for (var i = 0; i < show.length; i++) {
       var w = show[i];
-      var name = w.n + (w.y ? ' ' + w.y : '');
+      var name = escapeHtml(w.n) + (w.y ? ' ' + w.y : '');
       var qty = w.q > 1 ? w.q + '×' : '';
       html += '<a href="#" onclick="editWine(' + w.id + '); return false;" class="chart-tooltip-item"><span class="tt-name">' + name + '</span>';
       if (qty) html += '<span class="tt-qty">' + qty + '</span>';

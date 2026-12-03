@@ -1601,15 +1601,19 @@ def import_commit():
     return jsonify({"ok": True, **result})
 
 
-@app.route("/uploads/<filename>")
+@app.route("/uploads/<path:filename>")
 def uploaded_file(filename):
-    # Only serve files matching our naming pattern (uuid hex + allowed extension)
-    if not filename or "/" in filename or "\\" in filename:
+    # Serves bare upload filenames plus chat images under chat/<session id>/.
+    parts = filename.split("/")
+    if len(parts) == 3 and parts[0] == "chat" and parts[1].isdigit():
+        base = safe_upload_ref(parts[2])
+        if not base:
+            return "Not found", 404
+        return send_from_directory(os.path.join(UPLOAD_DIR, "chat", parts[1]), base)
+    base = safe_upload_ref(filename)
+    if not base:
         return "Not found", 404
-    parts = filename.rsplit(".", 1)
-    if len(parts) != 2 or parts[1].lower() not in ALLOWED_EXT:
-        return "Not found", 404
-    return send_from_directory(UPLOAD_DIR, filename)
+    return send_from_directory(UPLOAD_DIR, base)
 
 
 # ── AI Provider Functions ─────────────────────────────────────────────────────

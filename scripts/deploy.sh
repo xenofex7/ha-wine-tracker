@@ -216,7 +216,10 @@ git add \
   wine-tracker/DOCS.md \
   CHANGELOG.md \
   wine-tracker/CHANGELOG.md \
-  docs/llms.txt
+  docs/llms.txt \
+  docs/sitemap.xml \
+  docs/index.html \
+  docker/docker-compose.yml
 git commit -m "$(cat <<EOF
 Release ${TAG}
 

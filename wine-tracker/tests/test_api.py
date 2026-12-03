@@ -653,6 +653,23 @@ class TestUploadServing:
         resp = client.get("/uploads/test.exe")
         assert resp.status_code == 404
 
+    def test_serve_chat_image(self, client, upload_dir):
+        """Chat images live under chat/<session id>/ and must be served."""
+        chat_dir = os.path.join(upload_dir, "chat", "5")
+        os.makedirs(chat_dir, exist_ok=True)
+        with open(os.path.join(chat_dir, "abc123.jpg"), "wb") as f:
+            f.write(b"\xff\xd8\xff" + b"\x00" * 50)
+
+        resp = client.get("/uploads/chat/5/abc123.jpg")
+        assert resp.status_code == 200
+
+    def test_reject_chat_path_variants(self, client):
+        """Non-numeric session dirs, bad extensions and deeper paths are rejected."""
+        assert client.get("/uploads/chat/abc/x.jpg").status_code == 404
+        assert client.get("/uploads/chat/5/evil.exe").status_code == 404
+        assert client.get("/uploads/chat/5/6/x.jpg").status_code == 404
+        assert client.get("/uploads/other/5/x.jpg").status_code == 404
+
 
 # ── SSRF Protection (Vivino Image Proxy) ─────────────────────────────────────
 
