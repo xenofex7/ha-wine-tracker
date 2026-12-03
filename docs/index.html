@@ -109,12 +109,12 @@
         <a class="button button-secondary" href="#install">Run with Docker</a>
       </div>
       <p class="meta">Free and open source &middot; Home Assistant add-on or Docker &middot; 7 languages</p>
-      <div class="shot">
+      <a class="shot" href="./assets/261018_main_screen.png">
         <picture>
           <source srcset="./assets/261018_main_screen.webp" type="image/webp">
           <img src="./assets/261018_main_screen.png" alt="Wine Tracker cellar overview with wine cards showing label photos, vintage, region, price, drinking window and bottle count" width="1760" height="1161">
         </picture>
-      </div>
+      </a>
     </section>
 
     <section class="section" id="features">
@@ -129,12 +129,12 @@
             <li>Set up in the app with a connection test, no config files</li>
           </ul>
         </div>
-        <div class="shot">
+        <a class="shot" href="./assets/261018_add_wine_screen.png">
           <picture>
             <source srcset="./assets/261018_add_wine_screen.webp" type="image/webp">
             <img src="./assets/261018_add_wine_screen.png" alt="Add wine dialog with AI Recognition, Vivino Search and Enter manually" width="1760" height="1161" loading="lazy">
           </picture>
-        </div>
+        </a>
       </div>
     </section>
 
@@ -150,12 +150,12 @@
             <li>Activity timeline of every bottle added, opened or restocked</li>
           </ul>
         </div>
-        <div class="shot">
+        <a class="shot" href="./assets/261018_statistics_screen.png">
           <picture>
             <source srcset="./assets/261018_statistics_screen.webp" type="image/webp">
             <img src="./assets/261018_statistics_screen.png" alt="Statistics page with a 3D globe of wine regions, donut chart by wine type and collection totals" width="1760" height="1030" loading="lazy">
           </picture>
-        </div>
+        </a>
       </div>
     </section>
 
@@ -299,7 +299,26 @@
     </div>
   </footer>
 
+  <dialog class="lightbox" id="lightbox">
+    <img src="" alt="">
+  </dialog>
+
   <script>
+    var lightbox = document.getElementById('lightbox');
+    var lightboxImage = lightbox.querySelector('img');
+
+    document.querySelectorAll('.shot').forEach(function (shot) {
+      shot.addEventListener('click', function (event) {
+        event.preventDefault();
+        var image = shot.querySelector('img');
+        lightboxImage.src = image.currentSrc || image.src;
+        lightboxImage.alt = image.alt;
+        lightbox.showModal();
+      });
+    });
+
+    lightbox.addEventListener('click', function () { lightbox.close(); });
+
     document.querySelectorAll('.code-copy').forEach(function (button) {
       button.addEventListener('click', function () {
         var code = button.closest('.code').querySelector('pre').textContent;
