@@ -461,6 +461,27 @@ function selectVivinoResult(index) {
   var item = _vivinoResults[index];
   if (!item) return;
 
+  if (item.vivino_id && (!item.wine_type || !item.grape)) {
+    // Sparse search hit: complete it from the wine page.
+    fetch(INGRESS + '/api/vivino-wine/' + item.vivino_id)
+    .then(function(r) { return r.json(); })
+    .then(function(d) {
+      if (d.ok && d.result) {
+        var merged = Object.assign({}, d.result);
+        if (item.year) merged.year = item.year;
+        if (item.price) merged.price = item.price;
+        _applyVivinoSelect(merged);
+      } else {
+        _applyVivinoSelect(item);
+      }
+    })
+    .catch(function() { _applyVivinoSelect(item); });
+  } else {
+    _applyVivinoSelect(item);
+  }
+}
+
+function _applyVivinoSelect(item) {
   var fields = {};
   if (item.name) fields.name = item.name;
   if (item.year) fields.vintage = item.year;
@@ -469,6 +490,7 @@ function selectVivinoResult(index) {
   if (item.grape) fields.grape = item.grape;
   if (item.price) fields.price = item.price;
   if (item.rating) fields.rating = item.rating;
+  if (item.alcohol_pct) fields.alcohol_pct = item.alcohol_pct;
 
   document.getElementById('wine_vivino_id').value = item.vivino_id || '';
 
@@ -786,7 +808,55 @@ function reloadViaAi() {
   });
 }
 
+function _applyVivinoReload(item) {
+  var fields = {};
+  if (item.name) fields.name = item.name;
+  if (item.year) fields.vintage = item.year;
+  if (item.wine_type) fields.wine_type = item.wine_type;
+  if (item.region) fields.region = item.region;
+  if (item.grape) fields.grape = item.grape;
+  if (item.price) fields.price = item.price;
+  if (item.rating) fields.rating = item.rating;
+  if (item.alcohol_pct) fields.alcohol_pct = item.alcohol_pct;
+
+  // Only fill an empty Vivino id - never overwrite a manually set one.
+  var vivinoField = document.getElementById('wine_vivino_id');
+  if (vivinoField && !vivinoField.value.trim() && item.vivino_id) {
+    vivinoField.value = item.vivino_id;
+  }
+
+  var hasImage = document.getElementById('aiImageField').value
+    || document.querySelector('#winePreview img');
+  if (!hasImage && item.image_url) {
+    downloadVivinoImage(item.image_url);
+  }
+
+  populateFormMerge(fields, null);
+}
+
 function reloadViaVivino() {
+  // A set Vivino id wins: load that exact wine instead of searching by name.
+  var vivinoField = document.getElementById('wine_vivino_id');
+  var savedId = vivinoField ? vivinoField.value.trim() : '';
+  if (savedId && /^\d+$/.test(savedId)) {
+    setReloadLoading(true);
+    fetch(INGRESS + '/api/vivino-wine/' + savedId)
+    .then(function(r) { return r.json(); })
+    .then(function(data) {
+      setReloadLoading(false);
+      if (data.ok && data.result) {
+        _applyVivinoReload(data.result);
+      } else {
+        showReloadToast(T.vivino_no_results, false);
+      }
+    })
+    .catch(function() {
+      setReloadLoading(false);
+      showReloadToast(T.vivino_error, false);
+    });
+    return;
+  }
+
   var wineName = document.getElementById('wine_name').value.trim();
   var wineYear = document.getElementById('wine_year').value.trim();
   var query = wineName + (wineYear ? ' ' + wineYear : '');
@@ -801,31 +871,33 @@ function reloadViaVivino() {
   fetch(INGRESS + '/api/vivino-search?q=' + encodeURIComponent(query))
   .then(function(r) { return r.json(); })
   .then(function(data) {
-    setReloadLoading(false);
     if (data.ok && data.results && data.results.length > 0) {
       var item = data.results[0];
-      var fields = {};
-      if (item.name) fields.name = item.name;
-      if (item.year) fields.vintage = item.year;
-      if (item.wine_type) fields.wine_type = item.wine_type;
-      if (item.region) fields.region = item.region;
-      if (item.grape) fields.grape = item.grape;
-      if (item.price) fields.price = item.price;
-      if (item.rating) fields.rating = item.rating;
-
-      var vivinoField = document.getElementById('wine_vivino_id');
-      if (vivinoField && item.vivino_id) {
-        vivinoField.value = item.vivino_id;
+      if (item.vivino_id && (!item.wine_type || !item.grape)) {
+        // Sparse search hit: complete it from the wine page.
+        fetch(INGRESS + '/api/vivino-wine/' + item.vivino_id)
+        .then(function(r) { return r.json(); })
+        .then(function(d2) {
+          setReloadLoading(false);
+          if (d2.ok && d2.result) {
+            var merged = Object.assign({}, d2.result);
+            if (item.year) merged.year = item.year;
+            if (item.price) merged.price = item.price;
+            _applyVivinoReload(merged);
+          } else {
+            _applyVivinoReload(item);
+          }
+        })
+        .catch(function() {
+          setReloadLoading(false);
+          _applyVivinoReload(item);
+        });
+      } else {
+        setReloadLoading(false);
+        _applyVivinoReload(item);
       }
-
-      var hasImage = document.getElementById('aiImageField').value
-        || document.querySelector('#winePreview img');
-      if (!hasImage && item.image_url) {
-        downloadVivinoImage(item.image_url);
-      }
-
-      populateFormMerge(fields, null);
     } else {
+      setReloadLoading(false);
       showReloadToast(T.vivino_no_results, false);
     }
   })

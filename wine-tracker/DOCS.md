@@ -29,9 +29,9 @@ edit or delete wines straight from the chat.
 - **Wine cards** with photo, vintage, type, region, grape variety, rating and notes
 - **AI wine label recognition** fills in all fields, including maturity phases, taste profile and food pairings (Anthropic, OpenAI, OpenRouter, Ollama, MiniMax, Mistral)
 - **AI sommelier chat with full cellar CRUD** - ask about your cellar, upload label photos, and add, edit or delete wines from the conversation; sessions persist
-- **Vivino wine search** - search by name, see ratings, region and price, and import directly; a regional fallback chain surfaces country-specific wines
+- **Vivino wine search** - search by name, see ratings, region and price, and import directly; a regional fallback chain surfaces country-specific wines, and a digits-only query loads that exact wine by its Vivino ID
 - **Vivino ID management** - view, edit and test Vivino wine links in the edit modal
-- **Reload missing data** - re-analyze wines with incomplete fields via AI or Vivino
+- **Reload missing data** - re-analyze wines with incomplete fields via AI or Vivino; with a Vivino ID set, exactly that wine is loaded and the ID is never overwritten
 - **Star rating** (1-5), quick `+`/`-` quantity buttons and wine duplication
 - **Bottle format** from Piccolo (0.1875 l) to Nebuchadnezzar (15 l), auto-detected by AI
 - **Cellar view modes** - Cards, List, Grid and a sortable Table view with responsive columns

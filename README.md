@@ -62,9 +62,11 @@ with its own logins.
   profile and food pairings (Anthropic, OpenAI, OpenRouter, Ollama, MiniMax,
   Mistral)
 - Vivino search by name with ratings, region and price, plus a regional
-  fallback chain so country-specific labels actually show up
+  fallback chain so country-specific labels actually show up; a digits-only
+  query loads that exact wine by its Vivino ID
 - Vivino ID management: view, edit and test the wine link in the edit modal
-- Reload missing data: re-analyze incomplete wines via AI or Vivino
+- Reload missing data: re-analyze incomplete wines via AI or Vivino; with a
+  Vivino ID set, exactly that wine is loaded and the ID is never overwritten
 - AI sommelier chat with full cellar CRUD: ask about your cellar, upload label
   photos, add, edit and delete wines from the conversation, with persistent
   chat history
