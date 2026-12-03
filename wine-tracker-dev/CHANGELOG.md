@@ -1,9 +1,9 @@
 # Changelog
 
-## 1.11.0-dev.8
+## 1.11.0-dev.9
 
-- Load Vivino data by wine ID and honour a set ID on reload (#31)
-- Move hardcoded UI strings to translations.py
+- Remove unused _vivino_country_code helper and stale currency docs
+- Switch Vivino search to the public Algolia catalogue index (#31)
 
 
 ## 1.11.0

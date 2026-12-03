@@ -29,7 +29,7 @@ edit or delete wines straight from the chat.
 - **Wine cards** with photo, vintage, type, region, grape variety, rating and notes
 - **AI wine label recognition** fills in all fields, including maturity phases, taste profile and food pairings (Anthropic, OpenAI, OpenRouter, Ollama, MiniMax, Mistral)
 - **AI sommelier chat with full cellar CRUD** - ask about your cellar, upload label photos, and add, edit or delete wines from the conversation; sessions persist
-- **Vivino wine search** - search by name, see ratings, region and price, and import directly; a regional fallback chain surfaces country-specific wines, and a digits-only query loads that exact wine by its Vivino ID
+- **Vivino wine search** - search the full catalogue by name (same index as Vivino's own search bar), see ratings and region, and import directly; a digits-only query loads that exact wine by its Vivino ID
 - **Vivino ID management** - view, edit and test Vivino wine links in the edit modal
 - **Reload missing data** - re-analyze wines with incomplete fields via AI or Vivino; with a Vivino ID set, exactly that wine is loaded and the ID is never overwritten
 - **Star rating** (1-5), quick `+`/`-` quantity buttons and wine duplication
@@ -65,7 +65,7 @@ All options are set on the Home Assistant add-on configuration page.
 
 | Option | Default | Description |
 |--------|---------|-------------|
-| `currency` | `CHF` | Currency shown with prices. `CHF`, `EUR`, `USD`, `GBP`, `CAD`, `AUD`, `SEK`, `NOK`, `DKK`, `PLN`, `CZK` and `BRL` also pick the Vivino region; any other value falls back to US/USD there. |
+| `currency` | `CHF` | Currency shown with prices, e.g. `CHF`, `EUR`, `USD`. |
 | `language` | `de` | UI language: `de`, `en`, `fr`, `it`, `es`, `pt`, `nl` |
 
 ### AI Provider (optional)

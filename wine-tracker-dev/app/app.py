@@ -2081,17 +2081,6 @@ Rules:
 
 VIVINO_WINE_TYPES = {1: "Rotwein", 2: "Weisswein", 3: "Schaumwein", 4: "Rosé", 7: "Dessertwein", 24: "Likörwein"}
 
-def _vivino_country_code(currency):
-    """Map currency to Vivino country/currency codes."""
-    mapping = {
-        "CHF": ("CH", "CHF"), "EUR": ("DE", "EUR"), "USD": ("US", "USD"),
-        "GBP": ("GB", "GBP"), "CAD": ("CA", "CAD"), "AUD": ("AU", "AUD"),
-        "SEK": ("SE", "SEK"), "NOK": ("NO", "NOK"), "DKK": ("DK", "DKK"),
-        "PLN": ("PL", "PLN"), "CZK": ("CZ", "CZK"), "BRL": ("BR", "BRL"),
-    }
-    return mapping.get(currency, ("US", "USD"))
-
-
 # Vivino's /search/wines pages are now fully redirected to the client-rendered
 # /explore page for all locales - server-side HTML scraping no longer works.
 # Instead we call the same JSON endpoint that the explore page itself uses.
@@ -2108,6 +2097,14 @@ _VIVINO_HEADERS = {
     "Accept-Language": "en-US,en;q=0.9",
     "Accept-Encoding": "gzip, deflate, br",
     "Referer": "https://www.vivino.com/",
+}
+
+# Vivino's own search bar queries this public Algolia index. The application
+# id and the search-only API key are shipped to every browser on vivino.com.
+_VIVINO_ALGOLIA_URL = "https://9takgwjuxl-dsn.algolia.net/1/indexes/WINES_prod/query"
+_VIVINO_ALGOLIA_HEADERS = {
+    "X-Algolia-Application-Id": "9TAKGWJUXL",
+    "X-Algolia-API-Key": "60c11b2f1068885161d95ca068d3a6ae",
 }
 
 # Marker for the JSON blob embedded in every server-rendered wine page.
@@ -2162,16 +2159,74 @@ def _vivino_wine_by_id(session, wine_id, ssl_verify):
     }
 
 
+def _vivino_algolia_search(session, query, ssl_verify):
+    """Search the full Vivino wine catalogue via their public Algolia index.
+
+    Hits carry no wine type, grapes or vintage - the frontend completes
+    those from the wine page when a result is selected or reloaded.
+    """
+    resp = session.post(
+        _VIVINO_ALGOLIA_URL,
+        json={"query": query, "hitsPerPage": 10},
+        headers=_VIVINO_ALGOLIA_HEADERS,
+        timeout=10,
+        verify=ssl_verify,
+    )
+    resp.raise_for_status()
+    data = resp.json()
+    hits = data.get("hits") if isinstance(data, dict) else None
+    if not isinstance(hits, list):
+        raise ValueError("unexpected Algolia response shape")
+
+    results = []
+    for hit in hits:
+        if not isinstance(hit, dict) or not hit.get("id"):
+            continue
+        winery = hit.get("winery") or {}
+        winery_name = winery.get("name", "") if isinstance(winery, dict) else ""
+        wine_name = hit.get("name") or ""
+        if winery_name and not wine_name.startswith(winery_name):
+            wine_name = f"{winery_name} {wine_name}".strip()
+
+        region = hit.get("region") if isinstance(hit.get("region"), dict) else {}
+        region_name = region.get("name", "")
+        country = region.get("country")
+        if isinstance(country, dict):
+            country = country.get("name", "")
+        country = country or ""
+        if len(country) == 2:
+            country = country.upper()
+        region_str = (
+            f"{region_name}, {country}" if region_name and country
+            else region_name or country
+        )
+
+        stats = hit.get("statistics") or {}
+        rating = stats.get("ratings_average") if isinstance(stats, dict) else None
+        image = hit.get("image") or {}
+        results.append({
+            "vivino_id": hit.get("id"),
+            "name": wine_name,
+            "year": None,
+            "wine_type": "",
+            "region": region_str,
+            "grape": "",
+            "rating": round(rating, 1) if rating else None,
+            "price": None,
+            "image_url": image.get("location", "") if isinstance(image, dict) else "",
+        })
+    return results
+
+
 @app.route("/api/vivino-search")
 def vivino_search():
-    """Search wines on Vivino via their internal explore JSON API.
+    """Search wines on Vivino.
 
-    Vivino's /search/wines pages are now always redirected to the
-    client-rendered /explore page, so HTML scraping no longer works.
-    The explore page itself fetches results from /api/explore/explore -
-    we call that endpoint directly.  A session warm-up visit to the
-    Vivino homepage seeds the session cookies so the API accepts the
-    request without a 403.
+    Primary source is the public Algolia index behind Vivino's own search
+    bar, which covers the full catalogue.  If Algolia fails or returns
+    nothing, the explore JSON API (marketplace wines only) is used as a
+    fallback.  A session warm-up visit to the Vivino homepage seeds the
+    session cookies so the explore API accepts the request without a 403.
     """
     import requests as req
 
@@ -2202,6 +2257,13 @@ def vivino_search():
         return jsonify({"ok": True, "results": [result] if result else []})
 
     try:
+        results = _vivino_algolia_search(session, query, ssl_verify)
+        if results:
+            return jsonify({"ok": True, "results": results})
+    except Exception as e:
+        app.logger.warning("Vivino Algolia search failed, using explore: %s", e)
+
+    try:
         resp = session.get(
             _VIVINO_EXPLORE_URL,
             params={"language": "en", "min_rating": 1, "search_term": query},
@@ -2222,32 +2284,7 @@ def vivino_search():
         app.logger.exception("Vivino search error: %s", e)
         return jsonify({"ok": False, "error": "api_error"}), 502
 
-    # If the exact query returned nothing, retry with progressively shorter
-    # search terms (drop one word at a time from the right).  This helps with
-    # regional or obscure wines that appear under a subset of their full name,
-    # e.g. "Wynns Coonawarra Riesling" → "Wynns Coonawarra" → "Wynns".
     matches_raw = data.get("explore_vintage", {}).get("matches", [])
-    if not matches_raw:
-        words = query.split()
-        for drop in range(1, len(words)):
-            shorter = " ".join(words[:-drop])
-            if len(shorter) < 2:
-                break
-            try:
-                r2 = session.get(
-                    _VIVINO_EXPLORE_URL,
-                    params={"language": "en", "min_rating": 1, "search_term": shorter},
-                    headers={"Accept": "application/json"},
-                    timeout=10,
-                    verify=ssl_verify,
-                )
-                r2.raise_for_status()
-                fb = r2.json().get("explore_vintage", {}).get("matches", [])
-                if fb:
-                    matches_raw = fb
-                    break
-            except Exception:
-                break
 
     results = []
     try:
