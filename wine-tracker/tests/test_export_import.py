@@ -7,7 +7,6 @@ and behaviour with missing images / empty databases.
 import io
 import json
 import os
-import sqlite3
 import sys
 import zipfile
 

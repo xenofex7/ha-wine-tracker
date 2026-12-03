@@ -7,8 +7,6 @@ isolated from production data.
 import json
 import os
 import sys
-import tempfile
-import shutil
 
 import pytest
 
@@ -120,3 +118,29 @@ def upload_dir():
     """Return the current test UPLOAD_DIR path."""
     import app as wine_app
     return wine_app.UPLOAD_DIR
+
+
+@pytest.fixture
+def auth_client(app, monkeypatch):
+    """Factory: enable authentication and return a fresh test client.
+
+    Accepts {name: (password, role)} pairs or a DEV_AUTH-style string
+    ("user:pass:role,..."). monkeypatch restores all auth globals.
+    """
+    from werkzeug.security import generate_password_hash
+    import app as wine_app
+
+    def make(users):
+        if isinstance(users, str):
+            resolved = wine_app.parse_user_string(users)
+        else:
+            resolved = {
+                name: {"hash": generate_password_hash(pw, method="pbkdf2:sha256"), "role": role}
+                for name, (pw, role) in users.items()
+            }
+        monkeypatch.setattr(wine_app, "AUTH_ENABLED", True)
+        monkeypatch.setattr(wine_app, "_USERS", resolved)
+        monkeypatch.setattr(wine_app.app, "secret_key", "test-secret")
+        return wine_app.app.test_client()
+
+    return make

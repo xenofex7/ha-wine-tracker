@@ -12,7 +12,7 @@ set -euo pipefail
 #   1. Validate version argument (must be semver: vX.Y.Z)
 #   2. Check for clean working tree
 #   3. Run all tests (pytest)
-#   4. Update version in 8 files (incl. docs/llms.txt, docs/sitemap.xml)
+#   4. Update version in 7 files (incl. docs/llms.txt, docs/sitemap.xml)
 #   5. Read CHANGELOG entry (must be written manually beforehand)
 #   6. Commit version bump + changelog
 #   7. Create git tag
@@ -81,7 +81,7 @@ info "Running tests..."
 .venv/bin/python -m pytest wine-tracker/tests/ -v
 ok "All tests passed"
 
-# ── 4. Update version in 8 files ──────────────────────────
+# ── 4. Update version in 7 files ──────────────────────────
 info "Updating version to ${SEMVER} in all files..."
 
 # 4a. wine-tracker/config.yaml - version: "X.Y.Z"
@@ -91,10 +91,6 @@ ok "wine-tracker/config.yaml updated"
 # 4b. wine-tracker/app/app.py - APP_VERSION = "X.Y.Z"
 sed -i '' "s/APP_VERSION = \"${CURRENT_VERSION}\"/APP_VERSION = \"${SEMVER}\"/" wine-tracker/app/app.py
 ok "wine-tracker/app/app.py updated"
-
-# 4c. wine-tracker/tests/test_routes.py - assert "vX.Y.Z"
-sed -i '' "s/\"v${CURRENT_VERSION}\"/\"v${SEMVER}\"/" wine-tracker/tests/test_routes.py
-ok "wine-tracker/tests/test_routes.py updated"
 
 # 4d. README.md - version badge
 sed -i '' "s/version-v${CURRENT_VERSION}-blue/version-v${SEMVER}-blue/" README.md
@@ -210,7 +206,6 @@ info "Committing version bump..."
 git add \
   wine-tracker/config.yaml \
   wine-tracker/app/app.py \
-  wine-tracker/tests/test_routes.py \
   README.md \
   wine-tracker/README.md \
   wine-tracker/DOCS.md \

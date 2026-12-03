@@ -2,14 +2,12 @@
 Tests for AI and Vivino API endpoints.
 External services are mocked to avoid real API calls.
 """
-import html
 import io
 import json
 import os
 import sys
 from unittest.mock import patch, MagicMock
 
-import pytest
 import requests
 
 APP_DIR = os.path.join(os.path.dirname(__file__), "..", "app")
@@ -1344,33 +1342,20 @@ class TestChatSessions:
         session_data = json.loads(resp.data)
         assert len(session_data["session"]["title"]) == 50
 
-    def test_readonly_cannot_delete_session(self):
+    def test_readonly_cannot_delete_session(self, auth_client):
         """Readonly users should not be able to delete chat sessions."""
-        import app as wine_app
-        from werkzeug.security import generate_password_hash
-
-        wine_app.init_db()
-        wine_app.AUTH_ENABLED = True
-        wine_app._USERS = {
-            "viewer": {"hash": generate_password_hash("pass", method="pbkdf2:sha256"), "role": "readonly"},
-        }
-        try:
-            c = wine_app.app.test_client()
-            # Login
-            c.post("/login", data={"username": "viewer", "password": "pass"})
-            # Create a session (should be allowed)
-            resp = c.post("/api/chat/sessions", content_type="application/json")
-            data = json.loads(resp.data)
-            assert data["ok"] is True
-            session_id = data["session"]["id"]
-            # Try to delete (should be blocked)
-            resp = c.delete(f"/api/chat/sessions/{session_id}")
-            data = json.loads(resp.data)
-            assert resp.status_code == 403
-            assert data["error"] == "readonly"
-        finally:
-            wine_app.AUTH_ENABLED = False
-            wine_app._USERS = {}
+        c = auth_client({"viewer": ("pass", "readonly")})
+        c.post("/login", data={"username": "viewer", "password": "pass"})
+        # Create a session (should be allowed)
+        resp = c.post("/api/chat/sessions", content_type="application/json")
+        data = json.loads(resp.data)
+        assert data["ok"] is True
+        session_id = data["session"]["id"]
+        # Try to delete (should be blocked)
+        resp = c.delete(f"/api/chat/sessions/{session_id}")
+        data = json.loads(resp.data)
+        assert resp.status_code == 403
+        assert data["error"] == "readonly"
 
     def test_session_creates_timeline_entry(self, client):
         """Creating a new chat session should log to timeline."""
@@ -1760,37 +1745,27 @@ class TestChatWineEditing:
 
     @patch("app._call_chat")
     @patch("app.load_options")
-    def test_chat_readonly_cannot_trigger_wine_actions(self, mock_opts, mock_chat, client, sample_wine):
+    def test_chat_readonly_cannot_trigger_wine_actions(self, mock_opts, mock_chat, client, sample_wine, auth_client):
         """Readonly users must not trigger wine actions via chat, even with edit_wines=true."""
-        import app as wine_app
-        from werkzeug.security import generate_password_hash
-
         mock_opts.return_value = self.CHAT_OPTS
         wine_id = sample_wine["wine"]["id"]
         mock_chat.return_value = (
             'OK\n[DELETE_WINE]\n{"id": ' + str(wine_id) + '}\n[/DELETE_WINE]'
         )
 
-        wine_app.AUTH_ENABLED = True
-        wine_app._USERS = {
-            "viewer": {"hash": generate_password_hash("pass", method="pbkdf2:sha256"), "role": "readonly"},
-        }
-        try:
-            client.post("/login", data={"username": "viewer", "password": "pass"})
-            resp = client.post(
-                "/api/chat",
-                data=json.dumps({"message": "Delete it", "edit_wines": True}),
-                content_type="application/json",
-            )
-            data = json.loads(resp.data)
-            assert data["ok"] is True
-            assert data.get("wine_action") is None
-            # Wine must still exist
-            resp2 = client.get(f"/api/wine/{wine_id}")
-            assert resp2.status_code == 200
-        finally:
-            wine_app.AUTH_ENABLED = False
-            wine_app._USERS = {}
+        c = auth_client({"viewer": ("pass", "readonly")})
+        c.post("/login", data={"username": "viewer", "password": "pass"})
+        resp = c.post(
+            "/api/chat",
+            data=json.dumps({"message": "Delete it", "edit_wines": True}),
+            content_type="application/json",
+        )
+        data = json.loads(resp.data)
+        assert data["ok"] is True
+        assert data.get("wine_action") is None
+        # Wine must still exist
+        resp2 = c.get(f"/api/wine/{wine_id}")
+        assert resp2.status_code == 200
 
     @patch("app._call_chat")
     @patch("app.load_options")
