@@ -968,6 +968,16 @@ class TestAuth:
         assert b"Wine Tracker" in resp.data
         assert b"username" in resp.data
 
+    def test_login_page_uses_translations(self):
+        """Login labels and submit button come from translations.py."""
+        import app as wine_app
+
+        client = self._make_auth_app()
+        html = client.get("/login").data.decode()
+        assert wine_app.T["login_username"] in html
+        assert wine_app.T["login_password"] in html
+        assert wine_app.T["login_submit"] in html
+
     def test_login_success(self):
         """Correct credentials should log the user in and redirect."""
         client = self._make_auth_app()

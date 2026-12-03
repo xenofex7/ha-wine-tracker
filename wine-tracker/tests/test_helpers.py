@@ -334,6 +334,31 @@ class TestOutOfStockTranslations:
                 assert TRANSLATIONS[lang][key].strip(), f"Empty {key} in {lang}"
 
 
+# ── UI string translations (login, image actions, import errors) ─────────────
+
+class TestUiStringTranslations:
+    def test_keys_in_all_languages(self):
+        """All 7 languages need the login, image action and import error keys."""
+        from translations import TRANSLATIONS
+        keys = (
+            "login_username", "login_password", "login_submit", "login_error",
+            "img_rotate", "img_delete", "filter_button",
+            "import_err_no_file", "import_err_empty", "import_err_token",
+            "import_err_strategy", "import_err_expired", "import_err_not_prepared",
+        )
+        for lang in TRANSLATIONS:
+            for key in keys:
+                assert key in TRANSLATIONS[lang], f"Missing {key} in {lang}"
+                assert TRANSLATIONS[lang][key].strip(), f"Empty {key} in {lang}"
+
+    def test_key_parity_across_languages(self):
+        """Every language exposes exactly the same key set."""
+        from translations import TRANSLATIONS
+        base = set(TRANSLATIONS["de"])
+        for lang, entries in TRANSLATIONS.items():
+            assert set(entries) == base, f"Key drift in {lang}"
+
+
 # ── parse_user_string / DEV_AUTH ─────────────────────────────────────────────
 
 class TestParseUserString:

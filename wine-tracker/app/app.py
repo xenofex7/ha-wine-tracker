@@ -1503,11 +1503,11 @@ def import_preview():
 
     f = request.files.get("file")
     if not f:
-        return jsonify({"ok": False, "error": "Keine Datei hochgeladen"}), 400
+        return jsonify({"ok": False, "error": T["import_err_no_file"]}), 400
 
     raw = f.read()
     if not raw:
-        return jsonify({"ok": False, "error": "Datei ist leer"}), 400
+        return jsonify({"ok": False, "error": T["import_err_empty"]}), 400
 
     try:
         parsed = parse_import_file(raw, filename=f.filename or "")
@@ -1567,9 +1567,9 @@ def import_commit():
 
     # Token must be a bare identifier - no path traversal.
     if not token or "/" in token or "\\" in token or ".." in token:
-        return jsonify({"ok": False, "error": "Ungültiger Token"}), 400
+        return jsonify({"ok": False, "error": T["import_err_token"]}), 400
     if strategy not in ("skip", "overwrite"):
-        return jsonify({"ok": False, "error": "Ungültige Strategie"}), 400
+        return jsonify({"ok": False, "error": T["import_err_strategy"]}), 400
 
     path = None
     for ext in ("zip", "csv"):
@@ -1578,7 +1578,7 @@ def import_commit():
             path = candidate
             break
     if not path:
-        return jsonify({"ok": False, "error": "Import-Datei abgelaufen - bitte erneut hochladen"}), 404
+        return jsonify({"ok": False, "error": T["import_err_expired"]}), 404
 
     with open(path, "rb") as fh:
         raw = fh.read()
