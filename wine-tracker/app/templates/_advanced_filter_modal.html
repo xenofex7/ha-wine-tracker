@@ -5,7 +5,7 @@
       <span>{{ t.filter_advanced_title }}</span>
       <div class="modal-header-actions">
         <span class="adv-filter-badge" id="advFilterBadge" hidden></span>
-        <button class="modal-close" onclick="AdvancedFilter.closeModal()">&times;</button>
+        <button class="modal-close icon-btn" aria-label="{{ t.btn_close }}" onclick="AdvancedFilter.closeModal()">&times;</button>
       </div>
     </div>
     <div class="modal-body">
@@ -55,7 +55,7 @@
   <div class="modal adv-filter-name-modal">
     <div class="modal-header">
       <span id="advFilterNameTitle">{{ t.filter_preset_save }}</span>
-      <button class="modal-close" onclick="AdvancedFilter.closeNameDialog()">&times;</button>
+      <button class="modal-close icon-btn" aria-label="{{ t.btn_close }}" onclick="AdvancedFilter.closeNameDialog()">&times;</button>
     </div>
     <div class="modal-body">
       <label class="adv-filter-name-label" for="advFilterNameInput">

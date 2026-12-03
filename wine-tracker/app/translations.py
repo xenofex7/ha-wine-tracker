@@ -89,6 +89,7 @@ TRANSLATIONS = {
 
     # Toolbar
     "search_placeholder": "Suchen",
+    "search_clear": "Suche löschen",
     "filter_title_type": "Weintyp",
     "filter_title_dw": "Trinkfenster",
     "filter_all": "Alle",
@@ -484,6 +485,7 @@ TRANSLATIONS = {
     "stats_pill_wines": "Wines",
 
     "search_placeholder": "Search",
+    "search_clear": "Clear search",
     "filter_title_type": "Wine type",
     "filter_title_dw": "Drink window",
     "filter_all": "All",
@@ -870,6 +872,7 @@ TRANSLATIONS = {
     "stats_pill_wines": "Vins",
 
     "search_placeholder": "Rechercher",
+    "search_clear": "Effacer la recherche",
     "filter_title_type": "Type de vin",
     "filter_title_dw": "Fenêtre de dégustation",
     "filter_all": "Tous",
@@ -1256,6 +1259,7 @@ TRANSLATIONS = {
     "stats_pill_wines": "Vini",
 
     "search_placeholder": "Cerca",
+    "search_clear": "Cancella ricerca",
     "filter_title_type": "Tipo di vino",
     "filter_title_dw": "Finestra di consumo",
     "filter_all": "Tutti",
@@ -1642,6 +1646,7 @@ TRANSLATIONS = {
     "stats_pill_wines": "Vinos",
 
     "search_placeholder": "Buscar",
+    "search_clear": "Borrar búsqueda",
     "filter_title_type": "Tipo de vino",
     "filter_title_dw": "Ventana de consumo",
     "filter_all": "Todos",
@@ -2028,6 +2033,7 @@ TRANSLATIONS = {
     "stats_pill_wines": "Vinhos",
 
     "search_placeholder": "Pesquisar",
+    "search_clear": "Limpar pesquisa",
     "filter_title_type": "Tipo de vinho",
     "filter_title_dw": "Janela de consumo",
     "filter_all": "Todos",
@@ -2414,6 +2420,7 @@ TRANSLATIONS = {
     "stats_pill_wines": "Wijnen",
 
     "search_placeholder": "Zoeken",
+    "search_clear": "Zoekopdracht wissen",
     "filter_title_type": "Wijnsoort",
     "filter_title_dw": "Drinkvenster",
     "filter_all": "Alle",

@@ -36,7 +36,7 @@
   <div class="search-wrap">
     <i class="mdi mdi-magnify search-icon"></i>
     <input type="text" id="searchInput" placeholder="{{ t.search_placeholder }}" autocomplete="off" oninput="debouncedFilter()">
-    <button type="button" class="search-clear" onclick="clearSearch()">×</button>
+    <button type="button" class="search-clear icon-btn" aria-label="{{ t.search_clear }}" onclick="clearSearch()">×</button>
   </div>
   {% if used_types|length > 0 %}
   <div class="filter-dropdown-wrap">
@@ -179,7 +179,7 @@
   <div class="modal">
     <div class="modal-header">
       {{ t.dup_title }}
-      <button class="modal-close" onclick="closeModal('dupModal')">×</button>
+      <button class="modal-close icon-btn" aria-label="{{ t.btn_close }}" onclick="closeModal('dupModal')">×</button>
     </div>
     <form method="post" id="dupForm">
       <div class="modal-body">
@@ -212,7 +212,7 @@
   <div class="modal" style="max-width:360px">
     <div class="modal-header">
       {{ t.delete_title }}
-      <button class="modal-close" onclick="closeModal('deleteModal')">×</button>
+      <button class="modal-close icon-btn" aria-label="{{ t.btn_close }}" onclick="closeModal('deleteModal')">×</button>
     </div>
     <div class="delete-confirm-body">
       <div class="delete-confirm-icon"><i class="mdi mdi-glass-wine"></i></div>

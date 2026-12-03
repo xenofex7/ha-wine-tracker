@@ -269,14 +269,13 @@ header {
 }
 .search-wrap:focus-within { border-color: var(--accent); }
 .search-clear {
-  position: absolute; right: .5rem; top: 50%; transform: translateY(-50%);
-  background: none; border: none; color: var(--muted); font-size: 1.1rem;
-  cursor: pointer; line-height: 1; padding: .2rem; display: none;
+  position: absolute; right: .15rem; top: 50%; transform: translateY(-50%);
+  width: 30px; height: 30px; display: none;
 }
 @media (hover: hover) {
   .search-clear:hover { color: var(--text); }
 }
-.search-wrap input:not(:placeholder-shown) + .search-clear { display: block; }
+.search-wrap input:not(:placeholder-shown) + .search-clear { display: inline-flex; }
 
 /* ── Filter Dropdown ──────────────────────────────────────────────────────── */
 .filter-dropdown-wrap { position: relative; flex-shrink: 0; }
@@ -834,9 +833,22 @@ header {
   user-select: none;
 }
 .lightbox-close,
-.modal-close {
-  background: none; border: none; cursor: pointer; line-height: 1;
+/* Ghost icon button: borderless, 34px target (30px on mobile).
+   Icon-only buttons carry an aria-label or title. */
+.icon-btn {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 34px; height: 34px; padding: 0; flex-shrink: 0;
+  background: none; border: none; border-radius: 8px;
+  color: var(--muted); font-size: 1.1rem; line-height: 1; cursor: pointer;
+  transition: color .15s, background .15s;
 }
+@media (hover: hover) {
+  .icon-btn:hover { color: var(--text); background: color-mix(in srgb, var(--accent) 10%, transparent); }
+}
+@media (max-width: 600px) {
+  .icon-btn { width: 30px; height: 30px; }
+}
+.modal-close { font-size: 1.3rem; }
 .lightbox-close {
   position: absolute; top: 1rem; right: 1.2rem;
   color: rgba(255,255,255,.7); font-size: 2rem; z-index: 301;
@@ -867,10 +879,6 @@ header {
 }
 @media (hover: hover) {
   .btn-header-icon:hover { color: var(--accent); }
-}
-.modal-close { color: var(--muted); font-size: 1.3rem; }
-@media (hover: hover) {
-  .modal-close:hover { color: var(--text); }
 }
 .modal-body { padding: 1.25rem; display: flex; flex-direction: column; gap: .9rem; }
 .form-fields-panel { display: flex; flex-direction: column; gap: .9rem; }
@@ -2105,8 +2113,8 @@ body.no-scroll { overflow: hidden; }
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 36px;
-  height: 36px;
+  width: 38px;
+  height: 38px;
   border-radius: 50%;
   border: none;
   background: var(--accent);
@@ -2209,7 +2217,7 @@ body.embedded .chat-fullpage { bottom: calc(56px + var(--kb-inset)); }
 /* ── Chat Image Upload ──────────────────────────────────────────────────────── */
 .chat-upload-btn {
   display: flex; align-items: center; justify-content: center;
-  width: 36px; height: 36px; border-radius: 50%;
+  width: 38px; height: 38px; border-radius: 50%;
   border: 1px solid var(--border); background: var(--surface);
   color: var(--muted); font-size: 1.1rem;
   cursor: pointer; transition: color .2s, border-color .2s; flex-shrink: 0;
@@ -2227,8 +2235,10 @@ body.embedded .chat-fullpage { bottom: calc(56px + var(--kb-inset)); }
   width: 56px; height: 56px; object-fit: cover; border-radius: 6px;
 }
 .chat-image-remove {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 34px; height: 34px; padding: 0;
   background: none; border: none; color: var(--muted);
-  font-size: 1.2rem; cursor: pointer; padding: 0 .3rem;
+  font-size: 1.2rem; cursor: pointer;
   line-height: 1;
 }
 @media (hover: hover) {
@@ -2256,12 +2266,13 @@ body.embedded .chat-fullpage { bottom: calc(56px + var(--kb-inset)); }
 
 /* ── Chat Header Buttons ─────────────────────────────────────────────────────── */
 .chat-header-btn {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 34px; height: 34px; padding: 0;
   background: none;
   border: none;
   color: var(--on-accent);
   font-size: 1.1rem;
   cursor: pointer;
-  padding: .2rem;
   opacity: .8;
   transition: opacity .15s;
   line-height: 1;
@@ -2340,12 +2351,13 @@ body.embedded .chat-fullpage { bottom: calc(56px + var(--kb-inset)); }
   margin-top: .15rem;
 }
 .chat-session-delete {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 34px; height: 34px; padding: 0;
   background: none;
   border: none;
   color: var(--muted);
   font-size: 1rem;
   cursor: pointer;
-  padding: .2rem;
   opacity: .6;
   transition: opacity .15s, color .15s;
   flex-shrink: 0;
@@ -2542,11 +2554,12 @@ body.embedded .chat-fullpage { bottom: calc(56px + var(--kb-inset)); }
 }
 .adv-filter-preset-delete,
 .adv-filter-preset-edit {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 34px; height: 34px; padding: 0;
   background: transparent;
   border: none;
   color: var(--muted);
   cursor: pointer;
-  padding: .3rem .4rem;
   border-radius: 6px;
   font-size: 1.05rem;
   line-height: 1;
@@ -2661,9 +2674,10 @@ body.embedded .chat-fullpage { bottom: calc(56px + var(--kb-inset)); }
   border: 1px solid var(--border);
   border-radius: 6px;
   padding: .35rem .55rem;
+  height: 38px;
+  box-sizing: border-box;
   color: var(--text);
   font-size: .9rem;
-  font-family: inherit;
   min-width: 0;
 }
 .adv-cond-op { cursor: pointer; }
@@ -2699,6 +2713,8 @@ html.light .adv-cond-input[type="time"]::-webkit-calendar-picker-indicator {
 .adv-cond-chips,
 .adv-cond-dwgroup { display: flex; flex-wrap: wrap; gap: .35rem; grid-column: 2 / -1; }
 .adv-cond-chip {
+  display: inline-flex; align-items: center;
+  min-height: 34px; box-sizing: border-box;
   background: var(--bg);
   border: 1px solid var(--border);
   border-radius: 999px;
