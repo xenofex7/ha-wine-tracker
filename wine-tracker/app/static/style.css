@@ -2069,11 +2069,11 @@ body.no-scroll { overflow: hidden; }
 body.chat-page { overflow: hidden; }
 body.chat-page .grid { display: none; }
 
-/* --kb-inset: JS-controlled keyboard compensation. The HA Ingress iframe does
-   not propagate keyboard events (neither visualViewport nor window resize),
-   so we can't detect the keyboard at runtime. Instead chat.html sets this
-   variable to an estimated keyboard height on input focus and back to 0 on
-   blur, and we transition the chat panel's bottom offset smoothly. */
+/* --kb-inset: JS-controlled keyboard compensation. Standalone pages measure
+   the real keyboard height via visualViewport; inside the HA Ingress iframe
+   keyboard events do not propagate, so chat.html falls back to an estimated
+   height on input focus and back to 0 on blur, and we transition the chat
+   panel's bottom offset smoothly. */
 :root { --kb-inset: 0px; }
 
 body.embedded .chat-fullpage { bottom: calc(56px + var(--kb-inset)); }
