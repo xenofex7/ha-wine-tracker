@@ -271,13 +271,15 @@ class TestReanalyzeWine:
 def _mock_vivino_session(MockSession, *, api_response=None, raise_error=None):
     """Set up a mock requests.Session for vivino_search tests.
 
+    The Algolia POST fails, so the route falls back to the explore API.
     The first session.get() call is the homepage warm-up (ignored by the route).
-    The second call is the actual API request.
+    The second call is the explore API request.
     api_response: dict that session.get().json() should return
     raise_error: exception that session.get().raise_for_status() should raise
     """
     mock_session = MagicMock()
     MockSession.return_value = mock_session
+    mock_session.post.side_effect = requests.exceptions.ConnectionError()
 
     warmup_resp = MagicMock()
     warmup_resp.status_code = 200
@@ -297,6 +299,36 @@ def _mock_vivino_session(MockSession, *, api_response=None, raise_error=None):
 def _explore_response(matches):
     """Wrap a list of match dicts in the explore_vintage envelope."""
     return {"explore_vintage": {"matches": matches}}
+
+
+def _algolia_hit(wine_id=1732794, name="No. 3 Monastrell - Shiraz",
+                 winery="Lumos Winery", region="Yecla", country="es",
+                 rating=3.5):
+    return {
+        "id": wine_id,
+        "name": name,
+        "winery": {"name": winery},
+        "region": {"name": region, "country": country},
+        "statistics": {"ratings_average": rating},
+        "image": {"location": "//images.vivino.com/labels/test.jpg"},
+    }
+
+
+def _mock_algolia_session(MockSession, hits):
+    """Mock session whose Algolia POST succeeds with the given hits."""
+    mock_session = MagicMock()
+    MockSession.return_value = mock_session
+
+    warmup = MagicMock()
+    warmup.status_code = 200
+    mock_session.get.side_effect = [warmup]
+
+    algolia_resp = MagicMock()
+    algolia_resp.status_code = 200
+    algolia_resp.raise_for_status = MagicMock()
+    algolia_resp.json.return_value = {"hits": hits}
+    mock_session.post.return_value = algolia_resp
+    return mock_session
 
 
 def _explore_match(name="TestWinery", wine_name="Reserve", year=2020,
@@ -387,37 +419,56 @@ class TestVivinoSearch:
         assert data["error"] == "blocked"
 
     @patch("requests.Session")
-    def test_vivino_search_word_reduction_fallback(self, MockSession, client):
-        """If the full query returns 0 matches, the route must retry with
-        progressively shorter search terms until it finds results."""
-        mock_session = MagicMock()
-        MockSession.return_value = mock_session
+    def test_vivino_search_algolia_success(self, MockSession, client):
+        """Algolia hits are returned directly without calling the explore API."""
+        mock_session = _mock_algolia_session(MockSession, [_algolia_hit()])
 
-        warmup = MagicMock()
-        warmup.status_code = 200
+        resp = client.get("/api/vivino-search?q=Lumos+Monastrell")
+        assert resp.status_code == 200
+        data = json.loads(resp.data)
+        assert data["ok"] is True
+        assert len(data["results"]) == 1
+        result = data["results"][0]
+        assert result["vivino_id"] == 1732794
+        assert result["name"] == "Lumos Winery No. 3 Monastrell - Shiraz"
+        assert result["region"] == "Yecla, ES"
+        assert result["rating"] == 3.5
+        assert result["wine_type"] == ""
+        assert result["grape"] == ""
+        assert mock_session.get.call_count == 1  # warm-up only, no explore call
 
-        empty = MagicMock()
-        empty.status_code = 200
-        empty.raise_for_status = MagicMock()
-        empty.json.return_value = _explore_response([])
-
-        found = MagicMock()
-        found.status_code = 200
-        found.raise_for_status = MagicMock()
-        found.json.return_value = _explore_response([
-            _explore_match("Wynns", "John Riddoch Cabernet Sauvignon", year=2016)
+    @patch("requests.Session")
+    def test_vivino_search_algolia_name_already_contains_winery(self, MockSession, client):
+        """The winery name is not prepended when the hit name already starts with it."""
+        _mock_algolia_session(MockSession, [
+            _algolia_hit(name="Lumos Winery No. 3", winery="Lumos Winery")
         ])
 
-        # warm-up, full query (0 results), shortened query (1 result)
-        mock_session.get.side_effect = [warmup, empty, found]
+        resp = client.get("/api/vivino-search?q=Lumos")
+        data = json.loads(resp.data)
+        assert data["results"][0]["name"] == "Lumos Winery No. 3"
 
-        resp = client.get("/api/vivino-search?q=Wynns+Coonawarra+Riesling")
+    @patch("requests.Session")
+    def test_vivino_search_algolia_empty_falls_back_to_explore(self, MockSession, client):
+        """Zero Algolia hits fall back to the explore API."""
+        mock_session = _mock_algolia_session(MockSession, [])
+
+        explore_resp = MagicMock()
+        explore_resp.status_code = 200
+        explore_resp.raise_for_status = MagicMock()
+        explore_resp.json.return_value = _explore_response([
+            _explore_match("Wynns", "John Riddoch Cabernet Sauvignon", year=2016)
+        ])
+        warmup = MagicMock()
+        warmup.status_code = 200
+        mock_session.get.side_effect = [warmup, explore_resp]
+
+        resp = client.get("/api/vivino-search?q=Wynns+John+Riddoch")
         assert resp.status_code == 200
         data = json.loads(resp.data)
         assert data["ok"] is True
         assert len(data["results"]) == 1
         assert "Wynns" in data["results"][0]["name"]
-        assert mock_session.get.call_count == 3  # warm-up + full + shortened
 
     @patch("requests.Session")
     def test_vivino_search_timeout(self, MockSession, client):

@@ -61,9 +61,9 @@ with its own logins.
 - AI label recognition fills in all fields, including maturity phases, taste
   profile and food pairings (Anthropic, OpenAI, OpenRouter, Ollama, MiniMax,
   Mistral)
-- Vivino search by name with ratings, region and price, plus a regional
-  fallback chain so country-specific labels actually show up; a digits-only
-  query loads that exact wine by its Vivino ID
+- Vivino search by name across the full catalogue (same index as Vivino's
+  own search bar), with ratings and region; a digits-only query loads that
+  exact wine by its Vivino ID
 - Vivino ID management: view, edit and test the wine link in the edit modal
 - Reload missing data: re-analyze incomplete wines via AI or Vivino; with a
   Vivino ID set, exactly that wine is loaded and the ID is never overwritten
