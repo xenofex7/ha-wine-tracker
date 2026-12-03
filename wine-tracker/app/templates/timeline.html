@@ -59,19 +59,6 @@ var INGRESS = '{{ ingress }}';
 var T = {{ t | tojson }};
 var CURRENCY = '{{ currency }}';
 var AUTH_READONLY = {{ auth_readonly | tojson }};
-
-// ── Hamburger Nav Menu ──────────────────────────────────────────────────────
-function toggleNavMenu(e) {
-  if (e) e.stopPropagation();
-  var menu = document.getElementById('navMenu');
-  menu.classList.toggle('open');
-}
-document.addEventListener('click', function(e) {
-  var menu = document.getElementById('navMenu');
-  if (menu && menu.classList.contains('open') && !e.target.closest('.nav-hamburger') && !e.target.closest('.nav-menu')) {
-    menu.classList.remove('open');
-  }
-});
 </script>
 {% include '_wine_edit_modal.html' %}
 <script>
@@ -84,129 +71,6 @@ var ACTION_ICONS = {
   chat: '<i class="mdi mdi-chat-outline"></i>'
 };
 
-function openModal(id) {
-  document.getElementById(id).classList.add('open');
-  if (id === 'settingsModal') { updateThemeSegmented(); updateThemeDropdown(); initChatRecordingToggle(); }
-}
-function closeModal(id) {
-  document.getElementById(id).classList.remove('open');
-}
-// ── View Modal functions ──────────────────────────────────
-function escapeHtml(s) {
-  if (!s) return '';
-  var d = document.createElement('div');
-  d.appendChild(document.createTextNode(s));
-  return d.innerHTML;
-}
-
-function openLightbox(src) {
-  document.getElementById('lightboxImg').src = src;
-  document.getElementById('lightbox').classList.add('open');
-}
-function closeLightbox() {
-  document.getElementById('lightbox').classList.remove('open');
-  document.getElementById('lightboxImg').src = '';
-}
-
-var BOTTLE_FORMATS = {
-  0.1875: 'Piccolo (0.1875 l)', 0.375: 'Demi (0.375 l)', 0.75: 'Standard (0.75 l)',
-  1.5: 'Magnum (1.5 l)', 3: 'Double Magnum (3 l)', 4.5: 'J\u00e9roboam (4.5 l)',
-  6: 'Imp\u00e9rial (6 l)', 9: 'Salmanazar (9 l)', 12: 'Balthazar (12 l)',
-  15: 'Nebukadnezar (15 l)'
-};
-
-function viewRow(icon, label, value) {
-  return '<div class="view-row"><i class="mdi ' + icon + '"></i>'
-       + '<span class="view-label">' + escapeHtml(label) + '</span>'
-       + '<span class="view-value">' + escapeHtml(String(value)) + '</span></div>';
-}
-
-function openViewModal(id, wine) {
-  var w = wine || {};
-  window._viewWineId = id;
-  window._viewWineData = w;
-
-  document.getElementById('viewModalTitle').textContent = T.modal_view_title || 'Wine details';
-
-  var html = '';
-
-  var ribbonHtml = '';
-  if (w.type) {
-    var typeKey = 'wine_type_' + w.type;
-    var typeLabel = T[typeKey] || w.type;
-    ribbonHtml = '<span class="ribbon ribbon-' + escapeHtml(w.type.toLowerCase().replace(/[éö]/g, function(c){return c==='é'?'e':'oe';})) + '">' + escapeHtml(typeLabel) + '</span>';
-  }
-  if (w.image) {
-    html += '<div class="view-photo-panel" tabindex="0" role="button" onclick="openLightbox(\'' + INGRESS + '/uploads/' + encodeURIComponent(w.image) + '\')">'
-          + ribbonHtml
-          + '<img src="' + INGRESS + '/uploads/' + encodeURIComponent(w.image) + '" alt="' + escapeHtml(w.name) + '">'
-          + '</div>';
-  } else if (ribbonHtml) {
-    html += '<div class="view-photo-panel view-no-image">' + ribbonHtml + '</div>';
-  }
-
-  html += '<div class="view-fields-panel">';
-  html += '<div class="view-name">' + escapeHtml(w.name) + '</div>';
-
-  var meta = [];
-  if (w.year) meta.push('<span>' + w.year + '</span>');
-  if (w.region) meta.push('<span>' + escapeHtml(w.region) + '</span>');
-  if (meta.length) html += '<div class="view-meta">' + meta.join('') + '</div>';
-
-  if (w.rating && w.rating > 0) {
-    var stars = '';
-    for (var i = 0; i < 5; i++) stars += '<i class="mdi ' + (i < w.rating ? 'mdi-star' : 'mdi-star-outline') + '"></i>';
-    html += '<div class="view-stars">' + stars + '</div>';
-  }
-
-  var details = '';
-  if (w.producer) details += viewRow('mdi-home-city-outline', T.label_producer || 'Producer', w.producer);
-  details += viewRow('mdi-bottle-wine', T.label_quantity || 'Quantity', w.quantity);
-  if (w.bottle_format && parseFloat(w.bottle_format) !== 0.75) {
-    var fmt = BOTTLE_FORMATS[parseFloat(w.bottle_format)] || w.bottle_format + ' l';
-    details += viewRow('mdi-ruler', T.label_bottle_format || 'Format', fmt);
-  }
-  if (w.grape) details += viewRow('mdi-fruit-grapes', T.label_grape || 'Grape', w.grape);
-  if (w.alcohol_pct) details += viewRow('mdi-percent-outline', T.label_alcohol_pct || 'Alcohol', w.alcohol_pct + '% vol');
-  if (w.purchased_at) details += viewRow('mdi-cart', T.label_purchased_at || 'Purchased at', w.purchased_at);
-  if (w.price) {
-    details += viewRow('mdi-cash', T.label_price || 'Price', CURRENCY + ' ' + Number(w.price).toFixed(2));
-  }
-  if (w.drink_from || w.drink_until) {
-    var window_str = (w.drink_from || '?') + ' \u2013 ' + (w.drink_until || '?');
-    details += viewRow('mdi-calendar-range', T.view_drink_window || 'Drink window', window_str);
-  }
-  if (w.location) details += viewRow('mdi-map-marker', T.label_location || 'Location', w.location);
-  if (w.vivino_id) {
-    details += '<div class="view-row"><i class="mdi mdi-open-in-new"></i>'
-             + '<span class="view-label">Vivino</span>'
-             + '<a href="https://www.vivino.com/w/' + w.vivino_id + '" target="_blank" rel="noopener" class="view-vivino-link view-value">vivino.com</a></div>';
-  }
-  if (details) html += '<div class="view-details">' + details + '</div>';
-
-  if (w.notes) html += '<div class="view-notes">' + escapeHtml(w.notes) + '</div>';
-
-  // Maturity graph, taste profile, food pairings
-  if (typeof buildWineExtrasHtml === 'function') {
-    html += buildWineExtrasHtml(w);
-  }
-
-  html += '<div class="view-actions">';
-  if (!AUTH_READONLY) {
-    html += '<button class="btn-submit" onclick="editFromView()">' + (T.btn_edit || 'Edit') + '</button>';
-  }
-  html += '</div>';
-  html += '</div>';
-
-  document.getElementById('viewModalBody').innerHTML = html;
-  openModal('viewModal');
-}
-
-function editFromView() {
-  closeModal('viewModal');
-  openWineModal(window._viewWineId, window._viewWineData);
-}
-
 function openTimelineChat(event, sessionId) {
   // On desktop, open flyover panel with the session; on mobile, navigate to /chat
   if (window.innerWidth > 600) {
@@ -216,14 +80,6 @@ function openTimelineChat(event, sessionId) {
     return false;
   }
   return true; // let the link navigate on mobile
-}
-
-function viewWine(wineId) {
-  fetch(INGRESS + '/api/wine/' + wineId)
-    .then(function(r) { return r.json(); })
-    .then(function(data) {
-      if (data.ok) openViewModal(data.wine.id, data.wine);
-    });
 }
 
 // ── Load timeline data ──────────────────────────────────
@@ -354,7 +210,7 @@ function loadTimeline() {
             html += '<span class="timeline-entry-action">' + escapeHtml(actionLabel) + '</span>';
             html += '</a>';
           } else {
-            html += '<a href="#" class="wine-list-item wine-list-link" onclick="viewWine(' + e.wine_id + '); return false;">';
+            html += '<a href="#" class="wine-list-item wine-list-link" onclick="openWineById(' + e.wine_id + '); return false;">';
             if (e.wine_type) html += '<span class="type-corner ' + typeClass + '"></span>';
             html += '<div class="rank">' + icon + '</div>';
             html += '<div class="wine-info">';

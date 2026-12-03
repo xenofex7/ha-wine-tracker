@@ -569,19 +569,18 @@ class TestStatsPage:
         assert f'"id": {wine_id}' in html or f'"id":{wine_id}' in html
 
     def test_stats_tooltip_links_to_edit(self, client, sample_wine):
-        """Tooltip items should use inline editWine() calls."""
+        """Tooltip items should open the shared view modal inline."""
         resp = client.get("/stats")
         html = resp.data.decode()
-        # The JS template builds <a href="#" onclick="editWine(ID); return false;" class="chart-tooltip-item">
-        assert "editWine(" in html
+        # The JS template builds <a href="#" onclick="openWineById(ID); return false;" class="chart-tooltip-item">
+        assert "openWineById(" in html
         assert "chart-tooltip-item" in html
 
     def test_stats_editwine_opens_view_modal(self, client, sample_wine):
-        """Stats editWine() function should fetch wine data and open view modal in-place."""
+        """Stats wine links should open the view modal in-place (markup present)."""
         resp = client.get("/stats")
         html = resp.data.decode()
-        assert "openViewModal" in html
-        assert "/api/wine/" in html
+        assert "openWineById(" in html
         assert 'id="viewModal"' in html
 
     def test_stats_has_lightbox(self, client, sample_wine):
@@ -589,7 +588,7 @@ class TestStatsPage:
         resp = client.get("/stats")
         html = resp.data.decode()
         assert 'id="lightbox"' in html
-        assert "openLightbox" in html
+        assert "closeLightbox()" in html
 
     def test_stats_no_from_stats_links(self, client, sample_wine):
         """Stats page should not contain from=stats links (edit is inline now)."""
@@ -860,8 +859,7 @@ class TestChatPage:
         }
         response = client.get("/chat")
         html = response.data.decode()
-        assert "openViewModal" in html
-        assert "/api/wine/" in html
+        assert "openWineById(" in html
         assert 'id="viewModal"' in html
 
     @patch("app.load_options")
