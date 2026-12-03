@@ -431,7 +431,7 @@ function handleImportFile(input) {
     .then(function(r) { return r.json().then(function(j) { return { ok: r.ok, body: j }; }); })
     .then(function(res) {
       if (!res.ok || !res.body.ok) {
-        _showImportError(res.body.error || 'Import fehlgeschlagen');
+        _showImportError(res.body.error || T.import_error_title);
         return;
       }
       _importToken = res.body.token;
@@ -475,7 +475,7 @@ function _renderImportPreview(data) {
 
 function confirmImport() {
   if (!_importToken) {
-    _showImportError('Kein Import vorbereitet');
+    _showImportError(T.import_err_not_prepared);
     return;
   }
   var strategyEl = document.querySelector('input[name="importStrategy"]:checked');
@@ -496,7 +496,7 @@ function confirmImport() {
     .then(function(r) { return r.json().then(function(j) { return { ok: r.ok, body: j }; }); })
     .then(function(res) {
       if (!res.ok || !res.body.ok) {
-        _showImportError(res.body.error || 'Import fehlgeschlagen');
+        _showImportError(res.body.error || T.import_error_title);
         return;
       }
       // Success - reload so the new wines appear.

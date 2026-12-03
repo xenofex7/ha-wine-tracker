@@ -1,9 +1,9 @@
 # Changelog
 
-## 1.11.0-dev.7
+## 1.11.0-dev.8
 
-- Measure the real keyboard height outside HA Ingress
-- Add a generic OpenAI-compatible AI provider
+- Load Vivino data by wine ID and honour a set ID on reload (#31)
+- Move hardcoded UI strings to translations.py
 
 
 ## 1.11.0

@@ -444,6 +444,17 @@ class TestImportRoutes:
         )
         assert resp.status_code == 400
 
+    def test_commit_error_message_is_translated(self, client):
+        import app as wine_app
+
+        resp = client.post(
+            "/import/commit",
+            data=json.dumps({"token": "../etc/passwd", "strategy": "skip"}),
+            content_type="application/json",
+        )
+        body = json.loads(resp.data)
+        assert body["error"] == wine_app.T["import_err_token"]
+
     def test_commit_rejects_missing_token(self, client):
         resp = client.post(
             "/import/commit",

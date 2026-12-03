@@ -1503,11 +1503,11 @@ def import_preview():
 
     f = request.files.get("file")
     if not f:
-        return jsonify({"ok": False, "error": "Keine Datei hochgeladen"}), 400
+        return jsonify({"ok": False, "error": T["import_err_no_file"]}), 400
 
     raw = f.read()
     if not raw:
-        return jsonify({"ok": False, "error": "Datei ist leer"}), 400
+        return jsonify({"ok": False, "error": T["import_err_empty"]}), 400
 
     try:
         parsed = parse_import_file(raw, filename=f.filename or "")
@@ -1567,9 +1567,9 @@ def import_commit():
 
     # Token must be a bare identifier - no path traversal.
     if not token or "/" in token or "\\" in token or ".." in token:
-        return jsonify({"ok": False, "error": "Ungültiger Token"}), 400
+        return jsonify({"ok": False, "error": T["import_err_token"]}), 400
     if strategy not in ("skip", "overwrite"):
-        return jsonify({"ok": False, "error": "Ungültige Strategie"}), 400
+        return jsonify({"ok": False, "error": T["import_err_strategy"]}), 400
 
     path = None
     for ext in ("zip", "csv"):
@@ -1578,7 +1578,7 @@ def import_commit():
             path = candidate
             break
     if not path:
-        return jsonify({"ok": False, "error": "Import-Datei abgelaufen - bitte erneut hochladen"}), 404
+        return jsonify({"ok": False, "error": T["import_err_expired"]}), 404
 
     with open(path, "rb") as fh:
         raw = fh.read()
@@ -2110,6 +2110,57 @@ _VIVINO_HEADERS = {
     "Referer": "https://www.vivino.com/",
 }
 
+# Marker for the JSON blob embedded in every server-rendered wine page.
+_VIVINO_STATE_MARKER = "window.__PRELOADED_STATE__.winePageInformation ="
+
+
+def _vivino_region_str(region):
+    country = region.get("country")
+    country_name = country.get("name", "") if isinstance(country, dict) else str(country or "")
+    region_name = region.get("name", "")
+    return (
+        f"{region_name}, {country_name}" if region_name and country_name
+        else region_name or country_name
+    )
+
+
+def _vivino_wine_by_id(session, wine_id, ssl_verify):
+    """Fetch a public Vivino wine page and parse the embedded wine JSON."""
+    resp = session.get(
+        f"https://www.vivino.com/w/{wine_id}",
+        timeout=10,
+        verify=ssl_verify,
+    )
+    resp.raise_for_status()
+    idx = resp.text.find(_VIVINO_STATE_MARKER)
+    if idx == -1:
+        return None
+    snippet = resp.text[idx + len(_VIVINO_STATE_MARKER):].lstrip()
+    try:
+        info, _ = json.JSONDecoder().raw_decode(snippet)
+    except ValueError:
+        return None
+    wine = info.get("wine") or {}
+    if not wine.get("id"):
+        return None
+    winery = wine.get("winery") or {}
+    grapes = [g.get("name") for g in wine.get("grapes") or [] if g.get("name")]
+    type_id = wine.get("type_id")
+    rating = (wine.get("statistics") or {}).get("ratings_average")
+    image = wine.get("image") or {}
+    return {
+        "vivino_id": wine.get("id"),
+        "name": f"{winery.get('name', '')} {wine.get('name', '')}".strip(),
+        "year": None,
+        "wine_type": VIVINO_WINE_TYPES.get(type_id, "Anderes") if type_id else "",
+        "region": _vivino_region_str(wine.get("region") or {}),
+        "grape": ", ".join(grapes),
+        "rating": round(rating, 1) if rating else None,
+        "price": None,
+        "alcohol_pct": wine.get("alcohol") or None,
+        "image_url": image.get("location", "") if isinstance(image, dict) else "",
+    }
+
 
 @app.route("/api/vivino-search")
 def vivino_search():
@@ -2137,6 +2188,18 @@ def vivino_search():
         session.get("https://www.vivino.com/", timeout=8, verify=ssl_verify)
     except Exception:
         pass
+
+    # A digits-only query is treated as a Vivino wine id and resolved
+    # directly from the wine page.
+    if query.isdigit():
+        try:
+            result = _vivino_wine_by_id(session, int(query), ssl_verify)
+        except req.exceptions.Timeout:
+            return jsonify({"ok": False, "error": "timeout"}), 504
+        except Exception as e:
+            app.logger.exception("Vivino wine lookup error: %s", e)
+            return jsonify({"ok": False, "error": "api_error"}), 502
+        return jsonify({"ok": True, "results": [result] if result else []})
 
     try:
         resp = session.get(
@@ -2233,6 +2296,36 @@ def vivino_search():
         return jsonify({"ok": False, "error": "parse_error"}), 502
 
     return jsonify({"ok": True, "results": results})
+
+
+@app.route("/api/vivino-wine/<int:wine_id>")
+def vivino_wine(wine_id):
+    """Load a single wine's data from its public Vivino page by wine id."""
+    import requests as req
+
+    ssl_verify = _ssl_verify()
+    session = req.Session()
+    session.headers.update(_VIVINO_HEADERS)
+
+    try:
+        result = _vivino_wine_by_id(session, wine_id, ssl_verify)
+    except req.exceptions.Timeout:
+        return jsonify({"ok": False, "error": "timeout"}), 504
+    except req.exceptions.HTTPError as e:
+        status = e.response.status_code if e.response is not None else None
+        if status == 404:
+            return jsonify({"ok": False, "error": "not_found"}), 404
+        if status == 403:
+            return jsonify({"ok": False, "error": "blocked"}), 503
+        app.logger.exception("Vivino wine fetch error: %s", e)
+        return jsonify({"ok": False, "error": "api_error"}), 502
+    except Exception as e:
+        app.logger.exception("Vivino wine fetch error: %s", e)
+        return jsonify({"ok": False, "error": "api_error"}), 502
+
+    if not result:
+        return jsonify({"ok": False, "error": "not_found"}), 404
+    return jsonify({"ok": True, "result": result})
 
 
 @app.route("/api/vivino-image", methods=["POST"])

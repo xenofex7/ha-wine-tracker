@@ -435,6 +435,103 @@ class TestVivinoSearch:
         data = json.loads(resp.data)
         assert data["error"] == "timeout"
 
+    @patch("requests.Session")
+    def test_vivino_search_digits_resolves_wine_id(self, MockSession, client):
+        """A digits-only query is resolved as a wine id via the wine page."""
+        mock_session = MagicMock()
+        MockSession.return_value = mock_session
+        warmup = MagicMock()
+        warmup.status_code = 200
+        page = MagicMock()
+        page.status_code = 200
+        page.text = _wine_page_html()
+        mock_session.get.side_effect = [warmup, page]
+
+        resp = client.get("/api/vivino-search?q=1732794")
+        data = json.loads(resp.data)
+        assert resp.status_code == 200
+        assert data["ok"] is True
+        assert len(data["results"]) == 1
+        assert data["results"][0]["vivino_id"] == 1732794
+        assert "vivino.com/w/1732794" in mock_session.get.call_args[0][0]
+
+
+# ── GET /api/vivino-wine/<id> ─────────────────────────────────────────────────
+
+def _wine_page_html(wine=None):
+    """Server-rendered Vivino wine page with the embedded state JSON."""
+    if wine is None:
+        wine = {
+            "id": 1732794,
+            "name": "No. 3 Monastrell - Shiraz",
+            "type_id": 1,
+            "winery": {"name": "Lumos Winery"},
+            "region": {"name": "Yecla", "country": {"name": "Spain"}},
+            "grapes": [{"name": "Shiraz/Syrah"}, {"name": "Monastrell"}],
+            "alcohol": 14,
+            "statistics": {"ratings_average": 3.5},
+            "image": {"location": "//images.vivino.com/labels/test.jpg"},
+        }
+    return (
+        "<html><script>\n"
+        "window.__PRELOADED_STATE__ = window.__PRELOADED_STATE__ || {};\n"
+        "window.__PRELOADED_STATE__.winePageInformation = "
+        + json.dumps({"wine": wine})
+        + ";\n</script></html>"
+    )
+
+
+class TestVivinoWineById:
+    @patch("requests.Session")
+    def test_wine_by_id_success(self, MockSession, client):
+        """Should parse the embedded wine JSON into the result shape."""
+        mock_session = MagicMock()
+        MockSession.return_value = mock_session
+        page = MagicMock()
+        page.status_code = 200
+        page.text = _wine_page_html()
+        mock_session.get.return_value = page
+
+        resp = client.get("/api/vivino-wine/1732794")
+        data = json.loads(resp.data)
+        assert resp.status_code == 200
+        assert data["ok"] is True
+        result = data["result"]
+        assert result["vivino_id"] == 1732794
+        assert result["name"] == "Lumos Winery No. 3 Monastrell - Shiraz"
+        assert result["wine_type"] == "Rotwein"
+        assert result["region"] == "Yecla, Spain"
+        assert result["grape"] == "Shiraz/Syrah, Monastrell"
+        assert result["rating"] == 3.5
+        assert result["alcohol_pct"] == 14
+        assert result["year"] is None
+        assert "vivino.com/w/1732794" in mock_session.get.call_args[0][0]
+
+    @patch("requests.Session")
+    def test_wine_by_id_without_embedded_json(self, MockSession, client):
+        """A page without the state marker yields 404 not_found."""
+        mock_session = MagicMock()
+        MockSession.return_value = mock_session
+        page = MagicMock()
+        page.status_code = 200
+        page.text = "<html><body>No state here</body></html>"
+        mock_session.get.return_value = page
+
+        resp = client.get("/api/vivino-wine/999")
+        assert resp.status_code == 404
+        assert json.loads(resp.data)["error"] == "not_found"
+
+    @patch("requests.Session")
+    def test_wine_by_id_timeout(self, MockSession, client):
+        """Should return 504 when the wine page request times out."""
+        mock_session = MagicMock()
+        MockSession.return_value = mock_session
+        mock_session.get.side_effect = requests.exceptions.Timeout()
+
+        resp = client.get("/api/vivino-wine/123")
+        assert resp.status_code == 504
+        assert json.loads(resp.data)["error"] == "timeout"
+
 
 # ── POST /api/vivino-image ────────────────────────────────────────────────────
 

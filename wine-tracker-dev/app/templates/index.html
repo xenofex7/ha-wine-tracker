@@ -40,7 +40,7 @@
   </div>
   {% if used_types|length > 0 %}
   <div class="filter-dropdown-wrap">
-    <button class="filter-btn" onclick="handleFilterBtnClick()" title="Filter">
+    <button class="filter-btn" onclick="handleFilterBtnClick()" title="{{ t.filter_button }}">
       <i class="mdi mdi-filter-variant"></i>
       <span class="filter-btn-badge" id="advFilterOuterBadge" hidden></span>
     </button>
@@ -342,9 +342,9 @@ function renderTableView() {
     if (d.drink_until) {
       var yr = new Date().getFullYear();
       var until = parseInt(d.drink_until);
-      if (until < yr) drinkIcon = ' <i class="mdi mdi-alert" style="color:var(--danger);font-size:.75rem" title="Past drink window"></i>';
-      else if (until === yr) drinkIcon = ' <i class="mdi mdi-alert" style="color:var(--warning);font-size:.75rem" title="Last year to drink"></i>';
-      else drinkIcon = ' <i class="mdi mdi-check-circle" style="color:var(--success);font-size:.75rem" title="In drink window"></i>';
+      if (until < yr) drinkIcon = ' <i class="mdi mdi-alert" style="color:var(--danger);font-size:.75rem" title="' + T.filter_dw_past + '"></i>';
+      else if (until === yr) drinkIcon = ' <i class="mdi mdi-alert" style="color:var(--warning);font-size:.75rem" title="' + T.filter_dw_last + '"></i>';
+      else drinkIcon = ' <i class="mdi mdi-check-circle" style="color:var(--success);font-size:.75rem" title="' + T.filter_dw_in + '"></i>';
     }
     tbody += '<tr class="wine-table-row' + (parseInt(d.quantity) === 0 ? ' empty' : '') + '" data-card-id="' + d.id + '" onclick="viewWineById(\'' + d.id + '\')" tabindex="0"' + hidden + '>'
       + '<td class="wine-table-type col-type">' + typeDot + '</td>'

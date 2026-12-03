@@ -84,20 +84,20 @@
     {% if error %}
     <div class="login-error" style="margin-bottom: 1rem;">
       <i class="mdi mdi-alert-circle"></i>
-      Invalid username or password.
+      {{ t.login_error }}
     </div>
     {% endif %}
 
     <form class="login-form" method="POST" action="{{ url_for('login') }}">
       <div>
-        <label for="username">Username</label>
+        <label for="username">{{ t.login_username }}</label>
         <input type="text" id="username" name="username" autocomplete="username" autofocus required>
       </div>
       <div>
-        <label for="password">Password</label>
+        <label for="password">{{ t.login_password }}</label>
         <input type="password" id="password" name="password" autocomplete="current-password" required>
       </div>
-      <button type="submit" class="btn-submit">Sign in</button>
+      <button type="submit" class="btn-submit">{{ t.login_submit }}</button>
     </form>
   </div>
 </div>
