@@ -585,3 +585,117 @@ class TestAddonConfigSchema:
         defaults = set(wine_app.load_options())
         assert defaults <= self._config_block("options")
         assert defaults <= self._config_block("schema")
+
+
+# ── _call_ai() provider dispatch ──────────────────────────────────────────────
+
+class TestCallAiDispatch:
+    """The consolidated AI layer must route each provider to the right SDK call."""
+
+    @staticmethod
+    def _openai_mock():
+        from unittest.mock import MagicMock
+        client = MagicMock()
+        client.chat.completions.create.return_value.choices = [
+            MagicMock(message=MagicMock(content="reply"))
+        ]
+        return client
+
+    def test_openrouter_uses_base_url_and_completion_tokens(self):
+        from unittest.mock import patch
+        client = self._openai_mock()
+        with patch("openai.OpenAI", return_value=client) as MockOpenAI:
+            out = wine_app._call_ai(
+                "openrouter", [{"role": "user", "content": "hi"}], "sys",
+                {"openrouter_api_key": "k"},
+            )
+        assert out == "reply"
+        assert MockOpenAI.call_args.kwargs["base_url"] == "https://openrouter.ai/api/v1"
+        kwargs = client.chat.completions.create.call_args.kwargs
+        assert kwargs["max_completion_tokens"] == 2048
+        assert kwargs["model"] == "anthropic/claude-opus-4.8"
+        assert kwargs["messages"][0] == {"role": "system", "content": "sys"}
+
+    def test_minimax_uses_max_tokens(self):
+        from unittest.mock import patch
+        client = self._openai_mock()
+        with patch("openai.OpenAI", return_value=client):
+            wine_app._call_ai(
+                "minimax", [{"role": "user", "content": "hi"}], None,
+                {"minimax_api_key": "k"},
+            )
+        kwargs = client.chat.completions.create.call_args.kwargs
+        assert kwargs["max_tokens"] == 2048
+        assert kwargs["messages"] == [{"role": "user", "content": "hi"}]
+
+    def test_openai_compatible_base_url_from_opts_and_key_fallback(self):
+        from unittest.mock import patch
+        client = self._openai_mock()
+        with patch("openai.OpenAI", return_value=client) as MockOpenAI:
+            wine_app._call_ai(
+                "openai_compatible", [{"role": "user", "content": "hi"}], None,
+                {"openai_compatible_base_url": "http://localhost:11434/v1/",
+                 "openai_compatible_model": "llama3.2"},
+            )
+        assert MockOpenAI.call_args.kwargs["base_url"] == "http://localhost:11434/v1"
+        assert MockOpenAI.call_args.kwargs["api_key"] == "none"
+        assert client.chat.completions.create.call_args.kwargs["model"] == "llama3.2"
+
+    def test_single_shot_image_becomes_content_parts(self):
+        from unittest.mock import patch
+        client = self._openai_mock()
+        with patch("openai.OpenAI", return_value=client):
+            wine_app._call_ai_single("openai", "QUJD", "image/png", "analyze", {"openai_api_key": "k"})
+        kwargs = client.chat.completions.create.call_args.kwargs
+        assert kwargs["max_completion_tokens"] == 1024
+        content = kwargs["messages"][0]["content"]
+        assert content[0]["image_url"]["url"] == "data:image/png;base64,QUJD"
+        assert content[1] == {"type": "text", "text": "analyze"}
+
+    def test_anthropic_system_prompt_and_image(self):
+        from unittest.mock import MagicMock, patch
+        client = MagicMock()
+        client.messages.create.return_value.content = [MagicMock(text="reply")]
+        with patch("anthropic.Anthropic", return_value=client):
+            out = wine_app._call_ai(
+                "anthropic", [{"role": "user", "content": "hi"}], "sys",
+                {"anthropic_api_key": "k"}, image_b64="QUJD", media_type="image/png",
+            )
+        assert out == "reply"
+        kwargs = client.messages.create.call_args.kwargs
+        assert kwargs["system"] == "sys"
+        assert kwargs["max_tokens"] == 2048
+        content = kwargs["messages"][0]["content"]
+        assert content[0]["source"]["data"] == "QUJD"
+
+    def test_anthropic_single_shot_has_no_system(self):
+        from unittest.mock import MagicMock, patch
+        client = MagicMock()
+        client.messages.create.return_value.content = [MagicMock(text="reply")]
+        with patch("anthropic.Anthropic", return_value=client):
+            wine_app._call_ai_single("anthropic", None, "image/jpeg", "analyze", {"anthropic_api_key": "k"})
+        kwargs = client.messages.create.call_args.kwargs
+        assert "system" not in kwargs
+        assert kwargs["max_tokens"] == 1024
+
+    def test_ollama_payload_and_image(self):
+        from unittest.mock import MagicMock, patch
+        resp = MagicMock()
+        resp.json.return_value = {"message": {"content": "reply"}}
+        with patch("requests.post", return_value=resp) as mock_post:
+            out = wine_app._call_ai(
+                "ollama", [{"role": "user", "content": "hi"}], "sys",
+                {"ollama_host": "http://box:11434/", "ollama_model": "llava"},
+                image_b64="QUJD",
+            )
+        assert out == "reply"
+        args, kwargs = mock_post.call_args
+        assert args[0] == "http://box:11434/api/chat"
+        payload = kwargs["json"]
+        assert payload["model"] == "llava"
+        assert payload["messages"][0] == {"role": "system", "content": "sys"}
+        assert payload["messages"][1]["images"] == ["QUJD"]
+
+    def test_unknown_provider_raises(self):
+        with pytest.raises(ValueError):
+            wine_app._call_ai("nope", [{"role": "user", "content": "hi"}], None, {})

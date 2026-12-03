@@ -22,7 +22,7 @@
             </div>
           </div>
         </div>
-        <button class="modal-close" onclick="tryCloseWineModal()">×</button>
+        <button class="modal-close icon-btn" aria-label="{{ t.btn_close }}" onclick="tryCloseWineModal()">×</button>
       </div>
     </div>
     <!-- Source Step: choose AI / Vivino / Manual -->
@@ -82,9 +82,9 @@
       <div id="aiError" style="display:none;">
         <div class="ai-error-msg">{{ t.ai_error }}</div>
         <div class="ai-btn-row">
-          <button type="button" class="ai-btn" onclick="aiRetry()">{{ t.ai_retry }}</button>
-          <button type="button" class="ai-btn" onclick="aiChangePhoto()">{{ t.ai_change_photo }}</button>
-          <button type="button" class="ai-btn primary" onclick="skipToManual()">{{ t.ai_skip }}</button>
+          <button type="button" class="btn-cancel" onclick="aiRetry()">{{ t.ai_retry }}</button>
+          <button type="button" class="btn-cancel" onclick="aiChangePhoto()">{{ t.ai_change_photo }}</button>
+          <button type="button" class="btn-submit" onclick="skipToManual()">{{ t.ai_skip }}</button>
         </div>
       </div>
     </div>
@@ -442,15 +442,19 @@ function renderVivinoResults(items) {
         Number(item.rating).toFixed(1) + '</span>';
     }
 
+    var esc = function(v) {
+      return String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    };
     var imgHtml = item.image_url
-      ? '<img class="vivino-result-img" src="' + item.image_url + '" alt="" loading="lazy">'
+      ? '<img class="vivino-result-img" src="' + esc(item.image_url) + '" alt="" loading="lazy">'
       : '<div class="vivino-result-img" style="display:flex;align-items:center;justify-content:center;background:var(--surface);"><i class="mdi mdi-glass-wine" style="font-size:1.5rem;opacity:.4"></i></div>';
 
     return '<div class="vivino-result-item" tabindex="0" role="button" onclick="selectVivinoResult(' + idx + ')">' +
       imgHtml +
       '<div class="vivino-result-info">' +
-        '<div class="vivino-result-name">' + (item.name || '').replace(/</g, '&lt;') + '</div>' +
-        '<div class="vivino-result-meta">' + meta.join(' \u00b7 ') + '</div>' +
+        '<div class="vivino-result-name">' + esc(item.name || '') + '</div>' +
+        '<div class="vivino-result-meta">' + esc(meta.join(' \u00b7 ')) + '</div>' +
         ratingHtml +
       '</div>' +
     '</div>';
@@ -716,11 +720,11 @@ function showReloadToast(msg, success) {
   if (!toast) {
     toast = document.createElement('div');
     toast.id = 'reloadToast';
-    toast.className = 'reload-toast';
+    toast.className = 'app-toast';
     document.body.appendChild(toast);
   }
   toast.textContent = msg;
-  toast.className = 'reload-toast ' + (success ? 'success' : 'neutral');
+  toast.className = 'app-toast' + (success ? ' success' : '');
   toast.style.display = 'block';
   toast.style.opacity = '1';
   setTimeout(function() {

@@ -1,9 +1,17 @@
 # Changelog
 
-## 1.11.0-dev.9
+## 1.11.0-dev.10
 
-- Remove unused _vivino_country_code helper and stale currency docs
-- Switch Vivino search to the public Algolia catalogue index (#31)
+- Deduplicate test auth helpers and clean up test tooling
+- Move shared page JS into theme.js
+- Remove 26 unused translation keys from all 7 languages
+- Unify wine CRUD paths and timeline logging
+- Refactor AI provider layer into a single parameterized dispatch
+- Close design gap 17: round off-scale type and spacing values
+- Close design gap 16: icon button recipe and touch targets
+- Fix settings modal off index, XSS escaping, deploy add list, chat thumbs
+- Close design gaps 8, 10, 18 and most of 19
+- Close design gaps 3, 5, 7, 9 and 11
 
 
 ## 1.11.0

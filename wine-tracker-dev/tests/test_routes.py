@@ -7,9 +7,7 @@ import json
 import os
 import sys
 
-import pytest
 from unittest.mock import patch
-from werkzeug.security import generate_password_hash
 
 APP_DIR = os.path.join(os.path.dirname(__file__), "..", "app")
 sys.path.insert(0, APP_DIR)
@@ -101,9 +99,10 @@ class TestIndex:
 
     def test_about_section_with_version(self, client):
         """Settings modal should contain About section with app version."""
+        import app as wine_app
         resp = client.get("/")
         html = resp.data.decode()
-        assert "v1.11.0" in html
+        assert f"v{wine_app.APP_VERSION}" in html
         assert "settings_about" in html or "Über" in html
 
     def test_view_modal_present(self, client):
@@ -569,19 +568,18 @@ class TestStatsPage:
         assert f'"id": {wine_id}' in html or f'"id":{wine_id}' in html
 
     def test_stats_tooltip_links_to_edit(self, client, sample_wine):
-        """Tooltip items should use inline editWine() calls."""
+        """Tooltip items should open the shared view modal inline."""
         resp = client.get("/stats")
         html = resp.data.decode()
-        # The JS template builds <a href="#" onclick="editWine(ID); return false;" class="chart-tooltip-item">
-        assert "editWine(" in html
+        # The JS template builds <a href="#" onclick="openWineById(ID); return false;" class="chart-tooltip-item">
+        assert "openWineById(" in html
         assert "chart-tooltip-item" in html
 
     def test_stats_editwine_opens_view_modal(self, client, sample_wine):
-        """Stats editWine() function should fetch wine data and open view modal in-place."""
+        """Stats wine links should open the view modal in-place (markup present)."""
         resp = client.get("/stats")
         html = resp.data.decode()
-        assert "openViewModal" in html
-        assert "/api/wine/" in html
+        assert "openWineById(" in html
         assert 'id="viewModal"' in html
 
     def test_stats_has_lightbox(self, client, sample_wine):
@@ -589,7 +587,7 @@ class TestStatsPage:
         resp = client.get("/stats")
         html = resp.data.decode()
         assert 'id="lightbox"' in html
-        assert "openLightbox" in html
+        assert "closeLightbox()" in html
 
     def test_stats_no_from_stats_links(self, client, sample_wine):
         """Stats page should not contain from=stats links (edit is inline now)."""
@@ -860,8 +858,7 @@ class TestChatPage:
         }
         response = client.get("/chat")
         html = response.data.decode()
-        assert "openViewModal" in html
-        assert "/api/wine/" in html
+        assert "openWineById(" in html
         assert 'id="viewModal"' in html
 
     @patch("app.load_options")
@@ -925,62 +922,41 @@ class TestChatPage:
 class TestAuth:
     """Tests for the optional authentication system (standalone Docker)."""
 
-    def _make_auth_app(self, extra_users=None):
-        """Create a test client with authentication enabled."""
-        import app as wine_app
-
-        wine_app.AUTH_ENABLED = True
-        wine_app._USERS = {
-            "admin": {"hash": generate_password_hash("secret", method="pbkdf2:sha256"), "role": "admin"},
-            "user1": {"hash": generate_password_hash("pass123", method="pbkdf2:sha256"), "role": "admin"},
-        }
-        if extra_users:
-            wine_app._USERS.update(extra_users)
-        wine_app.app.config["TESTING"] = True
-        wine_app.app.secret_key = "test-secret"
-        wine_app.init_db()
-        return wine_app.app.test_client()
-
-    def teardown_method(self):
-        """Reset auth state after each test."""
-        import app as wine_app
-
-        wine_app.AUTH_ENABLED = False
-        wine_app._USERS = {}
+    USERS = {"admin": ("secret", "admin"), "user1": ("pass123", "admin")}
 
     def test_no_auth_by_default(self, client):
         """With AUTH_ENABLED=false (default), all routes should be open."""
         resp = client.get("/")
         assert resp.status_code == 200
 
-    def test_auth_redirects_to_login(self):
+    def test_auth_redirects_to_login(self, auth_client):
         """With AUTH_ENABLED=true, unauthenticated requests redirect to /login."""
-        client = self._make_auth_app()
+        client = auth_client(self.USERS)
         resp = client.get("/")
         assert resp.status_code == 302
         assert "/login" in resp.headers["Location"]
 
-    def test_login_page_loads(self):
+    def test_login_page_loads(self, auth_client):
         """The /login page should render successfully."""
-        client = self._make_auth_app()
+        client = auth_client(self.USERS)
         resp = client.get("/login")
         assert resp.status_code == 200
         assert b"Wine Tracker" in resp.data
         assert b"username" in resp.data
 
-    def test_login_page_uses_translations(self):
+    def test_login_page_uses_translations(self, auth_client):
         """Login labels and submit button come from translations.py."""
         import app as wine_app
 
-        client = self._make_auth_app()
+        client = auth_client(self.USERS)
         html = client.get("/login").data.decode()
         assert wine_app.T["login_username"] in html
         assert wine_app.T["login_password"] in html
         assert wine_app.T["login_submit"] in html
 
-    def test_login_success(self):
+    def test_login_success(self, auth_client):
         """Correct credentials should log the user in and redirect."""
-        client = self._make_auth_app()
+        client = auth_client(self.USERS)
         resp = client.post(
             "/login",
             data={"username": "admin", "password": "secret"},
@@ -989,9 +965,9 @@ class TestAuth:
         assert resp.status_code == 302
         assert "/login" not in resp.headers.get("Location", "")
 
-    def test_login_wrong_password(self):
+    def test_login_wrong_password(self, auth_client):
         """Wrong password should re-render login page with error."""
-        client = self._make_auth_app()
+        client = auth_client(self.USERS)
         resp = client.post(
             "/login",
             data={"username": "admin", "password": "wrong"},
@@ -999,18 +975,18 @@ class TestAuth:
         assert resp.status_code == 200
         assert b"Invalid" in resp.data or b"error" in resp.data.lower()
 
-    def test_login_unknown_user(self):
+    def test_login_unknown_user(self, auth_client):
         """Unknown user should re-render login page."""
-        client = self._make_auth_app()
+        client = auth_client(self.USERS)
         resp = client.post(
             "/login",
             data={"username": "nobody", "password": "test"},
         )
         assert resp.status_code == 200
 
-    def test_logout(self):
+    def test_logout(self, auth_client):
         """Logout should clear the session and redirect to login."""
-        client = self._make_auth_app()
+        client = auth_client(self.USERS)
         # Login first
         client.post("/login", data={"username": "admin", "password": "secret"})
         # Then logout
@@ -1021,23 +997,23 @@ class TestAuth:
         assert resp.status_code == 302
         assert "/login" in resp.headers["Location"]
 
-    def test_static_accessible_without_login(self):
+    def test_static_accessible_without_login(self, auth_client):
         """Static files (CSS, JS) should be accessible without authentication."""
-        client = self._make_auth_app()
+        client = auth_client(self.USERS)
         resp = client.get("/static/style.css")
         assert resp.status_code == 200
 
-    def test_api_requires_auth(self):
+    def test_api_requires_auth(self, auth_client):
         """API endpoints should return 401 when not authenticated."""
-        client = self._make_auth_app()
+        client = auth_client(self.USERS)
         resp = client.get("/api/summary")
         assert resp.status_code == 401
         data = json.loads(resp.data)
         assert data["ok"] is False
 
-    def test_authenticated_access(self):
+    def test_authenticated_access(self, auth_client):
         """After login, all routes should be accessible."""
-        client = self._make_auth_app()
+        client = auth_client(self.USERS)
         client.post("/login", data={"username": "admin", "password": "secret"})
         resp = client.get("/")
         assert resp.status_code == 200
@@ -1050,67 +1026,53 @@ class TestAuth:
 
     # ── Readonly role tests ──────────────────────────────────────────────────
 
-    def test_readonly_cannot_add(self):
+    def test_readonly_cannot_add(self, auth_client):
         """Readonly users cannot add wines."""
-        client = self._make_auth_app(extra_users={
-            "viewer": {"hash": generate_password_hash("pass", method="pbkdf2:sha256"), "role": "readonly"},
-        })
+        client = auth_client({**self.USERS, "viewer": ("pass", "readonly")})
         client.post("/login", data={"username": "viewer", "password": "pass"})
         resp = client.post("/add", data={"name": "Test Wine"})
         assert resp.status_code in (302, 403)
 
-    def test_readonly_cannot_delete(self):
+    def test_readonly_cannot_delete(self, auth_client):
         """Readonly users cannot delete wines."""
-        client = self._make_auth_app(extra_users={
-            "viewer": {"hash": generate_password_hash("pass", method="pbkdf2:sha256"), "role": "readonly"},
-        })
+        client = auth_client({**self.USERS, "viewer": ("pass", "readonly")})
         client.post("/login", data={"username": "viewer", "password": "pass"})
         resp = client.post("/delete/1")
         assert resp.status_code in (302, 403)
 
-    def test_readonly_cannot_edit(self):
+    def test_readonly_cannot_edit(self, auth_client):
         """Readonly users cannot edit wines."""
-        client = self._make_auth_app(extra_users={
-            "viewer": {"hash": generate_password_hash("pass", method="pbkdf2:sha256"), "role": "readonly"},
-        })
+        client = auth_client({**self.USERS, "viewer": ("pass", "readonly")})
         client.post("/login", data={"username": "viewer", "password": "pass"})
         resp = client.post("/edit/1", data={"name": "Hacked"}, headers=AJAX)
         assert resp.status_code == 403
         data = json.loads(resp.data)
         assert data["error"] == "readonly"
 
-    def test_readonly_cannot_duplicate(self):
+    def test_readonly_cannot_duplicate(self, auth_client):
         """Readonly users cannot duplicate wines."""
-        client = self._make_auth_app(extra_users={
-            "viewer": {"hash": generate_password_hash("pass", method="pbkdf2:sha256"), "role": "readonly"},
-        })
+        client = auth_client({**self.USERS, "viewer": ("pass", "readonly")})
         client.post("/login", data={"username": "viewer", "password": "pass"})
         resp = client.post("/duplicate/1", data={}, headers=AJAX)
         assert resp.status_code == 403
 
-    def test_readonly_can_view(self):
+    def test_readonly_can_view(self, auth_client):
         """Readonly users can view the wine list."""
-        client = self._make_auth_app(extra_users={
-            "viewer": {"hash": generate_password_hash("pass", method="pbkdf2:sha256"), "role": "readonly"},
-        })
+        client = auth_client({**self.USERS, "viewer": ("pass", "readonly")})
         client.post("/login", data={"username": "viewer", "password": "pass"})
         resp = client.get("/")
         assert resp.status_code == 200
 
-    def test_readonly_can_view_stats(self):
+    def test_readonly_can_view_stats(self, auth_client):
         """Readonly users can view the stats page."""
-        client = self._make_auth_app(extra_users={
-            "viewer": {"hash": generate_password_hash("pass", method="pbkdf2:sha256"), "role": "readonly"},
-        })
+        client = auth_client({**self.USERS, "viewer": ("pass", "readonly")})
         client.post("/login", data={"username": "viewer", "password": "pass"})
         resp = client.get("/stats")
         assert resp.status_code == 200
 
-    def test_readonly_can_chat(self):
+    def test_readonly_can_chat(self, auth_client):
         """Readonly users can use the chat API."""
-        client = self._make_auth_app(extra_users={
-            "viewer": {"hash": generate_password_hash("pass", method="pbkdf2:sha256"), "role": "readonly"},
-        })
+        client = auth_client({**self.USERS, "viewer": ("pass", "readonly")})
         client.post("/login", data={"username": "viewer", "password": "pass"})
         with patch("app.load_options") as mock_opts, patch("app._call_chat") as mock_chat:
             mock_opts.return_value = {
@@ -1128,20 +1090,16 @@ class TestAuth:
             )
             assert resp.status_code == 200
 
-    def test_readonly_hides_fab(self):
+    def test_readonly_hides_fab(self, auth_client):
         """Readonly users should not see the FAB (add wine) button."""
-        client = self._make_auth_app(extra_users={
-            "viewer": {"hash": generate_password_hash("pass", method="pbkdf2:sha256"), "role": "readonly"},
-        })
+        client = auth_client({**self.USERS, "viewer": ("pass", "readonly")})
         client.post("/login", data={"username": "viewer", "password": "pass"})
         resp = client.get("/")
         assert b'class="fab"' not in resp.data
 
-    def test_readonly_hides_card_actions(self):
+    def test_readonly_hides_card_actions(self, auth_client):
         """Readonly users should not see card action buttons in server-rendered cards."""
-        client = self._make_auth_app(extra_users={
-            "viewer": {"hash": generate_password_hash("pass", method="pbkdf2:sha256"), "role": "readonly"},
-        })
+        client = auth_client({**self.USERS, "viewer": ("pass", "readonly")})
         # Login as admin first to add a wine
         client.post("/login", data={"username": "admin", "password": "secret"})
         client.post("/add", data={"name": "Visible Wine", "quantity": "2"}, headers=AJAX)
@@ -1159,20 +1117,18 @@ class TestAuth:
         html_no_script = re.sub(r'<script[^>]*>.*?</script>', '', html, flags=re.DOTALL)
         assert 'class="card-actions"' not in html_no_script
 
-    def test_admin_can_add(self):
+    def test_admin_can_add(self, auth_client):
         """Admin users can add wines normally."""
-        client = self._make_auth_app()
+        client = auth_client(self.USERS)
         client.post("/login", data={"username": "admin", "password": "secret"})
         resp = client.post("/add", data={"name": "Admin Wine"}, headers=AJAX)
         assert resp.status_code == 200
         data = json.loads(resp.data)
         assert data["ok"] is True
 
-    def test_readonly_blocks_api_write(self):
+    def test_readonly_blocks_api_write(self, auth_client):
         """Readonly users cannot use write API endpoints."""
-        client = self._make_auth_app(extra_users={
-            "viewer": {"hash": generate_password_hash("pass", method="pbkdf2:sha256"), "role": "readonly"},
-        })
+        client = auth_client({**self.USERS, "viewer": ("pass", "readonly")})
         client.post("/login", data={"username": "viewer", "password": "pass"})
         resp = client.post(
             "/api/vivino-image",
@@ -1181,11 +1137,9 @@ class TestAuth:
         )
         assert resp.status_code == 403
 
-    def test_login_sets_role_in_session(self):
+    def test_login_sets_role_in_session(self, auth_client):
         """Login should store the user role in the session."""
-        client = self._make_auth_app(extra_users={
-            "viewer": {"hash": generate_password_hash("pass", method="pbkdf2:sha256"), "role": "readonly"},
-        })
+        client = auth_client({**self.USERS, "viewer": ("pass", "readonly")})
         client.post("/login", data={"username": "viewer", "password": "pass"})
         # Verify by checking auth_readonly in template context
         resp = client.get("/")
@@ -1198,26 +1152,9 @@ class TestAuth:
 class TestDevAuth:
     """Tests for the DEV_AUTH environment variable shortcut."""
 
-    def _make_dev_auth_app(self, dev_auth_str):
-        """Simulate DEV_AUTH by parsing it and setting module globals."""
-        import app as wine_app
-
-        users = wine_app.parse_user_string(dev_auth_str)
-        wine_app.AUTH_ENABLED = True
-        wine_app._USERS = users
-        wine_app.app.config["TESTING"] = True
-        wine_app.app.secret_key = "test-secret"
-        wine_app.init_db()
-        return wine_app.app.test_client()
-
-    def teardown_method(self):
-        import app as wine_app
-        wine_app.AUTH_ENABLED = False
-        wine_app._USERS = {}
-
-    def test_dev_auth_single_user_login(self):
+    def test_dev_auth_single_user_login(self, auth_client):
         """DEV_AUTH with single user should allow login."""
-        client = self._make_dev_auth_app("dev:devpass")
+        client = auth_client("dev:devpass")
         resp = client.get("/")
         assert resp.status_code == 302
         assert "/login" in resp.headers["Location"]
@@ -1226,9 +1163,9 @@ class TestDevAuth:
         resp = client.get("/")
         assert resp.status_code == 200
 
-    def test_dev_auth_with_role(self):
+    def test_dev_auth_with_role(self, auth_client):
         """DEV_AUTH user with readonly role should be restricted."""
-        client = self._make_dev_auth_app("viewer:pass:readonly")
+        client = auth_client("viewer:pass:readonly")
         client.post("/login", data={"username": "viewer", "password": "pass"})
         resp = client.post(
             "/add",
@@ -1237,9 +1174,9 @@ class TestDevAuth:
         )
         assert resp.status_code == 403
 
-    def test_dev_auth_multiple_users(self):
+    def test_dev_auth_multiple_users(self, auth_client):
         """DEV_AUTH with multiple users should allow each to login."""
-        client = self._make_dev_auth_app("admin:pass1:admin,viewer:pass2:readonly")
+        client = auth_client("admin:pass1:admin,viewer:pass2:readonly")
         # Admin can login
         client.post("/login", data={"username": "admin", "password": "pass1"})
         resp = client.get("/")
@@ -1250,17 +1187,17 @@ class TestDevAuth:
         resp = client.get("/")
         assert resp.status_code == 200
 
-    def test_dev_auth_wrong_password_rejected(self):
+    def test_dev_auth_wrong_password_rejected(self, auth_client):
         """DEV_AUTH should reject wrong passwords."""
-        client = self._make_dev_auth_app("admin:secret")
+        client = auth_client("admin:secret")
         resp = client.post("/login", data={"username": "admin", "password": "wrong"})
         assert resp.status_code == 200  # Re-renders login page
         resp = client.get("/")
         assert resp.status_code == 302  # Still redirects to login
 
-    def test_dev_auth_logout(self):
+    def test_dev_auth_logout(self, auth_client):
         """Logout should work with DEV_AUTH users."""
-        client = self._make_dev_auth_app("admin:pass")
+        client = auth_client("admin:pass")
         client.post("/login", data={"username": "admin", "password": "pass"})
         resp = client.get("/")
         assert resp.status_code == 200
@@ -1313,28 +1250,11 @@ class TestUserPrefs:
 class TestUserPrefsAuth:
     """Per-user separation and readonly access for /api/prefs."""
 
-    def _make_auth_app(self):
-        import app as wine_app
+    USERS = {"admin": ("secret", "admin"), "viewer": ("pass", "readonly")}
 
-        wine_app.AUTH_ENABLED = True
-        wine_app._USERS = {
-            "admin": {"hash": generate_password_hash("secret", method="pbkdf2:sha256"), "role": "admin"},
-            "viewer": {"hash": generate_password_hash("pass", method="pbkdf2:sha256"), "role": "readonly"},
-        }
-        wine_app.app.config["TESTING"] = True
-        wine_app.app.secret_key = "test-secret"
-        wine_app.init_db()
-        return wine_app.app.test_client()
-
-    def teardown_method(self):
-        import app as wine_app
-
-        wine_app.AUTH_ENABLED = False
-        wine_app._USERS = {}
-
-    def test_prefs_are_per_user(self, db):
+    def test_prefs_are_per_user(self, db, auth_client):
         """Each authenticated user gets an own pref set."""
-        client = self._make_auth_app()
+        client = auth_client(self.USERS)
         client.post("/login", data={"username": "admin", "password": "secret"})
         client.post("/api/prefs", json={"wine-theme": "dark"})
         client.get("/logout")
@@ -1347,18 +1267,18 @@ class TestUserPrefsAuth:
         }
         assert rows == {"admin": "dark", "viewer": "light"}
 
-    def test_readonly_can_save_prefs(self, db):
+    def test_readonly_can_save_prefs(self, db, auth_client):
         """Readonly users may store their own UI preferences."""
-        client = self._make_auth_app()
+        client = auth_client(self.USERS)
         client.post("/login", data={"username": "viewer", "password": "pass"})
         resp = client.post("/api/prefs", json={"wineViewMode": "list"},
                            headers={"X-Requested-With": "XMLHttpRequest"})
         assert resp.status_code == 200
         assert resp.get_json()["ok"] is True
 
-    def test_prefs_require_login(self):
+    def test_prefs_require_login(self, auth_client):
         """Unauthenticated POSTs are rejected."""
-        client = self._make_auth_app()
+        client = auth_client(self.USERS)
         resp = client.post("/api/prefs", json={"wine-theme": "dark"})
         assert resp.status_code == 401
 
@@ -1561,11 +1481,12 @@ class TestAiSettings:
         client.post("/api/ai-settings", json={
             "ai_provider": "anthropic", "anthropic_api_key": "sk-t", "chat_model": "chat-m",
         })
-        with patch("app._call_chat_anthropic", return_value="OK") as mock_call:
+        with patch("app._call_chat", return_value="OK") as mock_call:
             resp = client.post("/api/ai-settings/test", headers=self.XHR)
         assert resp.get_json()["ok"] is True
         assert resp.get_json()["reply"] == "OK"
-        opts_used = mock_call.call_args[0][2]
+        assert mock_call.call_args[0][0] == "anthropic"
+        opts_used = mock_call.call_args[0][3]
         assert opts_used["anthropic_model"] == "chat-m"
 
     def test_test_endpoint_reports_error(self, client):
@@ -1573,7 +1494,7 @@ class TestAiSettings:
         client.post("/api/ai-settings", json={
             "ai_provider": "anthropic", "anthropic_api_key": "sk-t",
         })
-        with patch("app._call_chat_anthropic", side_effect=RuntimeError("bad key")):
+        with patch("app._call_chat", side_effect=RuntimeError("bad key")):
             resp = client.post("/api/ai-settings/test", headers=self.XHR)
         assert resp.status_code == 502
         assert "bad key" in resp.get_json()["error"]
@@ -1610,10 +1531,11 @@ class TestAiSettings:
             "openai_compatible_base_url": "http://localhost:11434/v1",
             "openai_compatible_model": "llama3.2",
         })
-        with patch("app._call_chat_openai_compatible", return_value="OK") as mock_call:
+        with patch("app._call_chat", return_value="OK") as mock_call:
             resp = client.post("/api/ai-settings/test", headers=self.XHR)
         assert resp.get_json()["ok"] is True
-        opts_used = mock_call.call_args[0][2]
+        assert mock_call.call_args[0][0] == "openai_compatible"
+        opts_used = mock_call.call_args[0][3]
         assert opts_used["openai_compatible_base_url"] == "http://localhost:11434/v1"
 
     def test_saved_none_disables_ai_despite_stored_key(self, client):
@@ -1629,35 +1551,18 @@ class TestAiSettings:
 class TestAiSettingsAuth:
     """Readonly users must not read or change AI settings."""
 
-    def _make_auth_app(self):
-        import app as wine_app
+    USERS = {"admin": ("secret", "admin"), "viewer": ("pass", "readonly")}
 
-        wine_app.AUTH_ENABLED = True
-        wine_app._USERS = {
-            "admin": {"hash": generate_password_hash("secret", method="pbkdf2:sha256"), "role": "admin"},
-            "viewer": {"hash": generate_password_hash("pass", method="pbkdf2:sha256"), "role": "readonly"},
-        }
-        wine_app.app.config["TESTING"] = True
-        wine_app.app.secret_key = "test-secret"
-        wine_app.init_db()
-        return wine_app.app.test_client()
-
-    def teardown_method(self):
-        import app as wine_app
-
-        wine_app.AUTH_ENABLED = False
-        wine_app._USERS = {}
-
-    def test_readonly_cannot_read_or_write(self):
-        client = self._make_auth_app()
+    def test_readonly_cannot_read_or_write(self, auth_client):
+        client = auth_client(self.USERS)
         client.post("/login", data={"username": "viewer", "password": "pass"})
         assert client.get("/api/ai-settings").status_code == 403
         resp = client.post("/api/ai-settings", json={"ai_provider": "openai"},
                            headers={"X-Requested-With": "XMLHttpRequest"})
         assert resp.status_code == 403
 
-    def test_admin_can_save(self):
-        client = self._make_auth_app()
+    def test_admin_can_save(self, auth_client):
+        client = auth_client(self.USERS)
         client.post("/login", data={"username": "admin", "password": "secret"})
         resp = client.post("/api/ai-settings", json={"ai_provider": "openai"},
                            headers={"X-Requested-With": "XMLHttpRequest"})

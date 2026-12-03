@@ -2,14 +2,12 @@
 Tests for AI and Vivino API endpoints.
 External services are mocked to avoid real API calls.
 """
-import html
 import io
 import json
 import os
 import sys
 from unittest.mock import patch, MagicMock
 
-import pytest
 import requests
 
 APP_DIR = os.path.join(os.path.dirname(__file__), "..", "app")
@@ -49,7 +47,7 @@ class TestAnalyzeWine:
         assert data.get("ok") is False
         assert resp.status_code == 400
 
-    @patch("app._call_anthropic")
+    @patch("app._call_ai_single")
     @patch("app.load_options")
     def test_anthropic_success(self, mock_opts, mock_call, client):
         """Should return parsed wine fields from AI response."""
@@ -93,7 +91,7 @@ class TestAnalyzeWine:
         assert data["fields"]["wine_type"] == "Rotwein"
         assert "image_filename" in data
 
-    @patch("app._call_openai")
+    @patch("app._call_ai_single")
     @patch("app.load_options")
     def test_openai_provider(self, mock_opts, mock_call, client):
         """Should use OpenAI when configured."""
@@ -125,8 +123,9 @@ class TestAnalyzeWine:
         data = json.loads(resp.data)
         assert data["ok"] is True
         assert data["fields"]["name"] == "Test Wine"
+        assert mock_call.call_args[0][0] == "openai"
 
-    @patch("app._call_openai_compatible")
+    @patch("app._call_ai_single")
     @patch("app.load_options")
     def test_openai_compatible_provider(self, mock_opts, mock_call, client):
         """Should use the OpenAI-compatible endpoint when configured."""
@@ -159,8 +158,9 @@ class TestAnalyzeWine:
         data = json.loads(resp.data)
         assert data["ok"] is True
         assert data["fields"]["name"] == "Local Wine"
+        assert mock_call.call_args[0][0] == "openai_compatible"
 
-    @patch("app._call_minimax")
+    @patch("app._call_ai_single")
     @patch("app.load_options")
     def test_minimax_provider(self, mock_opts, mock_call, client):
         """Should use MiniMax when configured."""
@@ -194,8 +194,9 @@ class TestAnalyzeWine:
         assert data["ok"] is True
         assert data["fields"]["name"] == "Penfolds Grange"
         mock_call.assert_called_once()
+        assert mock_call.call_args[0][0] == "minimax"
 
-    @patch("app._call_mistral")
+    @patch("app._call_ai_single")
     @patch("app.load_options")
     def test_mistral_provider(self, mock_opts, mock_call, client):
         """Should use Mistral when configured."""
@@ -229,8 +230,9 @@ class TestAnalyzeWine:
         assert data["ok"] is True
         assert data["fields"]["name"] == "Château Margaux"
         mock_call.assert_called_once()
+        assert mock_call.call_args[0][0] == "mistral"
 
-    @patch("app._call_anthropic")
+    @patch("app._call_ai_single")
     @patch("app.load_options")
     def test_ai_json_parse_error(self, mock_opts, mock_call, client):
         """Should return parse_error if AI returns invalid JSON."""
@@ -652,6 +654,23 @@ class TestUploadServing:
         """Should reject filenames with non-image extensions."""
         resp = client.get("/uploads/test.exe")
         assert resp.status_code == 404
+
+    def test_serve_chat_image(self, client, upload_dir):
+        """Chat images live under chat/<session id>/ and must be served."""
+        chat_dir = os.path.join(upload_dir, "chat", "5")
+        os.makedirs(chat_dir, exist_ok=True)
+        with open(os.path.join(chat_dir, "abc123.jpg"), "wb") as f:
+            f.write(b"\xff\xd8\xff" + b"\x00" * 50)
+
+        resp = client.get("/uploads/chat/5/abc123.jpg")
+        assert resp.status_code == 200
+
+    def test_reject_chat_path_variants(self, client):
+        """Non-numeric session dirs, bad extensions and deeper paths are rejected."""
+        assert client.get("/uploads/chat/abc/x.jpg").status_code == 404
+        assert client.get("/uploads/chat/5/evil.exe").status_code == 404
+        assert client.get("/uploads/chat/5/6/x.jpg").status_code == 404
+        assert client.get("/uploads/other/5/x.jpg").status_code == 404
 
 
 # ── SSRF Protection (Vivino Image Proxy) ─────────────────────────────────────
@@ -1323,33 +1342,20 @@ class TestChatSessions:
         session_data = json.loads(resp.data)
         assert len(session_data["session"]["title"]) == 50
 
-    def test_readonly_cannot_delete_session(self):
+    def test_readonly_cannot_delete_session(self, auth_client):
         """Readonly users should not be able to delete chat sessions."""
-        import app as wine_app
-        from werkzeug.security import generate_password_hash
-
-        wine_app.init_db()
-        wine_app.AUTH_ENABLED = True
-        wine_app._USERS = {
-            "viewer": {"hash": generate_password_hash("pass", method="pbkdf2:sha256"), "role": "readonly"},
-        }
-        try:
-            c = wine_app.app.test_client()
-            # Login
-            c.post("/login", data={"username": "viewer", "password": "pass"})
-            # Create a session (should be allowed)
-            resp = c.post("/api/chat/sessions", content_type="application/json")
-            data = json.loads(resp.data)
-            assert data["ok"] is True
-            session_id = data["session"]["id"]
-            # Try to delete (should be blocked)
-            resp = c.delete(f"/api/chat/sessions/{session_id}")
-            data = json.loads(resp.data)
-            assert resp.status_code == 403
-            assert data["error"] == "readonly"
-        finally:
-            wine_app.AUTH_ENABLED = False
-            wine_app._USERS = {}
+        c = auth_client({"viewer": ("pass", "readonly")})
+        c.post("/login", data={"username": "viewer", "password": "pass"})
+        # Create a session (should be allowed)
+        resp = c.post("/api/chat/sessions", content_type="application/json")
+        data = json.loads(resp.data)
+        assert data["ok"] is True
+        session_id = data["session"]["id"]
+        # Try to delete (should be blocked)
+        resp = c.delete(f"/api/chat/sessions/{session_id}")
+        data = json.loads(resp.data)
+        assert resp.status_code == 403
+        assert data["error"] == "readonly"
 
     def test_session_creates_timeline_entry(self, client):
         """Creating a new chat session should log to timeline."""
@@ -1714,37 +1720,52 @@ class TestChatWineEditing:
 
     @patch("app._call_chat")
     @patch("app.load_options")
-    def test_chat_readonly_cannot_trigger_wine_actions(self, mock_opts, mock_chat, client, sample_wine):
-        """Readonly users must not trigger wine actions via chat, even with edit_wines=true."""
-        import app as wine_app
-        from werkzeug.security import generate_password_hash
+    def test_chat_delete_is_restorable(self, mock_opts, mock_chat, client, sample_wine):
+        """A wine deleted via chat can be restored like one deleted via /delete."""
+        mock_opts.return_value = self.CHAT_OPTS
+        wine_id = sample_wine["wine"]["id"]
+        mock_chat.return_value = (
+            'Gelöscht!\n[DELETE_WINE]\n{"id": ' + str(wine_id) + '}\n[/DELETE_WINE]'
+        )
 
+        client.post(
+            "/api/chat",
+            data=json.dumps({"message": "Delete it", "edit_wines": True}),
+            content_type="application/json",
+        )
+        assert client.get(f"/api/wine/{wine_id}").status_code == 404
+
+        resp = client.post(f"/api/wine/{wine_id}/restore")
+        data = json.loads(resp.data)
+        assert data["ok"] is True
+        assert data["wine"]["name"] == sample_wine["wine"]["name"]
+
+        timeline = client.get("/api/timeline").get_json()
+        assert not [e for e in timeline["entries"] if e["action"] == "removed"]
+
+    @patch("app._call_chat")
+    @patch("app.load_options")
+    def test_chat_readonly_cannot_trigger_wine_actions(self, mock_opts, mock_chat, client, sample_wine, auth_client):
+        """Readonly users must not trigger wine actions via chat, even with edit_wines=true."""
         mock_opts.return_value = self.CHAT_OPTS
         wine_id = sample_wine["wine"]["id"]
         mock_chat.return_value = (
             'OK\n[DELETE_WINE]\n{"id": ' + str(wine_id) + '}\n[/DELETE_WINE]'
         )
 
-        wine_app.AUTH_ENABLED = True
-        wine_app._USERS = {
-            "viewer": {"hash": generate_password_hash("pass", method="pbkdf2:sha256"), "role": "readonly"},
-        }
-        try:
-            client.post("/login", data={"username": "viewer", "password": "pass"})
-            resp = client.post(
-                "/api/chat",
-                data=json.dumps({"message": "Delete it", "edit_wines": True}),
-                content_type="application/json",
-            )
-            data = json.loads(resp.data)
-            assert data["ok"] is True
-            assert data.get("wine_action") is None
-            # Wine must still exist
-            resp2 = client.get(f"/api/wine/{wine_id}")
-            assert resp2.status_code == 200
-        finally:
-            wine_app.AUTH_ENABLED = False
-            wine_app._USERS = {}
+        c = auth_client({"viewer": ("pass", "readonly")})
+        c.post("/login", data={"username": "viewer", "password": "pass"})
+        resp = c.post(
+            "/api/chat",
+            data=json.dumps({"message": "Delete it", "edit_wines": True}),
+            content_type="application/json",
+        )
+        data = json.loads(resp.data)
+        assert data["ok"] is True
+        assert data.get("wine_action") is None
+        # Wine must still exist
+        resp2 = c.get(f"/api/wine/{wine_id}")
+        assert resp2.status_code == 200
 
     @patch("app._call_chat")
     @patch("app.load_options")
@@ -1782,11 +1803,11 @@ class TestChatWineEditing:
         "food_pairings": ["Rinderbraten", "Hartkäse", "Lammkeule"],
     })
 
-    @patch("app._call_anthropic")
+    @patch("app._call_ai_single")
     @patch("app._call_chat")
     @patch("app.load_options")
     def test_chat_add_wine_enriches_maturity_taste_food(
-        self, mock_opts, mock_chat, mock_anthropic, client
+        self, mock_opts, mock_chat, mock_single, client
     ):
         """Chat ADD_WINE should trigger an AI enrichment pass that fills
         maturity_data, taste_profile and food_pairings in the DB."""
@@ -1798,8 +1819,7 @@ class TestChatWineEditing:
             '"image_index": null}\n'
             '[/ADD_WINE]'
         )
-        # Enrichment pass uses the provider dispatch (not _call_chat)
-        mock_anthropic.return_value = self.ENRICHMENT_JSON
+        mock_single.return_value = self.ENRICHMENT_JSON
 
         resp = client.post(
             "/api/chat",
@@ -1812,7 +1832,7 @@ class TestChatWineEditing:
         wine_id = data["wine_action"]["id"]
 
         # Enrichment call must have happened
-        assert mock_anthropic.called
+        assert mock_single.called
 
         # DB row should now contain the enriched fields
         row = client.get(f"/api/wine/{wine_id}").get_json()
@@ -1822,11 +1842,11 @@ class TestChatWineEditing:
         assert w["taste_profile"]["body"] == 4
         assert "Rinderbraten" in w["food_pairings"]
 
-    @patch("app._call_anthropic")
+    @patch("app._call_ai_single")
     @patch("app._call_chat")
     @patch("app.load_options")
     def test_chat_add_wine_enrichment_failure_soft(
-        self, mock_opts, mock_chat, mock_anthropic, client
+        self, mock_opts, mock_chat, mock_single, client
     ):
         """If the enrichment call raises, the wine must still be created."""
         mock_opts.return_value = self.CHAT_OPTS
@@ -1836,7 +1856,7 @@ class TestChatWineEditing:
             '"quantity": 1, "image_index": null}\n'
             '[/ADD_WINE]'
         )
-        mock_anthropic.side_effect = RuntimeError("AI provider is down")
+        mock_single.side_effect = RuntimeError("AI provider is down")
 
         resp = client.post(
             "/api/chat",
@@ -1853,11 +1873,11 @@ class TestChatWineEditing:
         assert row["wine"]["maturity_data"] is None
         assert row["wine"]["taste_profile"] is None
 
-    @patch("app._call_anthropic")
+    @patch("app._call_ai_single")
     @patch("app._call_chat")
     @patch("app.load_options")
     def test_chat_add_wine_enrichment_preserves_chat_drink_window(
-        self, mock_opts, mock_chat, mock_anthropic, client
+        self, mock_opts, mock_chat, mock_single, client
     ):
         """Enrichment must not overwrite drink_from/drink_until set by the chat."""
         mock_opts.return_value = self.CHAT_OPTS
@@ -1869,7 +1889,7 @@ class TestChatWineEditing:
             '[/ADD_WINE]'
         )
         # Enrichment returns a *different* window - must be ignored
-        mock_anthropic.return_value = json.dumps({
+        mock_single.return_value = json.dumps({
             "drink_from": 2099,
             "drink_until": 2100,
             "taste_profile": {"body": 3, "tannin": 3, "acidity": 3, "sweetness": 1},
@@ -1896,7 +1916,7 @@ class TestChatWineEditing:
 class TestMaturityTasteFood:
     """Tests for AI maturity_data, taste_profile, and food_pairings fields."""
 
-    @patch("app._call_anthropic")
+    @patch("app._call_ai_single")
     @patch("app.load_options")
     def test_ai_returns_maturity_taste_food(self, mock_opts, mock_call, client):
         """AI analysis should return maturity_data, taste_profile, food_pairings."""

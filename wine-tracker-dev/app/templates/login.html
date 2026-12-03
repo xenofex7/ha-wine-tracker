@@ -10,70 +10,6 @@
 (function(){var n=localStorage.getItem('wine-theme-name')||'homeassistant';if(n&&n!=='classic')document.documentElement.setAttribute('data-theme',n);var s=localStorage.getItem('wine-theme')||'system';var e=s==='system'?(window.matchMedia('(prefers-color-scheme:light)').matches?'light':'dark'):s;if(e==='light')document.documentElement.classList.add('light');})();
 </script>
 <title>Wine Tracker - Login</title>
-<style>
-  .login-page {
-    min-height: 100vh;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    padding: 1rem;
-  }
-  .login-card {
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: var(--radius);
-    padding: 2.5rem 2rem 2rem;
-    width: 100%;
-    max-width: 380px;
-    box-shadow: var(--shadow);
-    text-align: center;
-  }
-  .login-logo {
-    width: 64px;
-    height: 64px;
-    margin-bottom: 1rem;
-    border-radius: 12px;
-  }
-  .login-title {
-    font-size: 1.25rem;
-    font-weight: 700;
-    color: var(--text);
-    margin-bottom: 1.5rem;
-  }
-  .login-form {
-    display: flex;
-    flex-direction: column;
-    gap: 1rem;
-    text-align: left;
-  }
-  .login-form input[type=text],
-  .login-form input[type=password] {
-    width: 100%;
-    background: var(--bg);
-    border: 1px solid var(--border);
-    border-radius: 8px;
-    padding: .55rem .75rem;
-    color: var(--text);
-    font-size: .9rem;
-    transition: border-color .2s;
-    height: 38px;
-    box-sizing: border-box;
-  }
-  .login-form input:focus {
-    border-color: var(--accent);
-  }
-  .login-error {
-    background: color-mix(in srgb, var(--danger) 12%, transparent);
-    color: var(--danger);
-    border: 1px solid color-mix(in srgb, var(--danger) 25%, transparent);
-    border-radius: 8px;
-    padding: .6rem .75rem;
-    font-size: .85rem;
-    display: flex;
-    align-items: center;
-    gap: .5rem;
-  }
-</style>
 </head>
 <body>
 <div class="login-page">
@@ -82,7 +18,7 @@
     <div class="login-title">Wine Tracker</div>
 
     {% if error %}
-    <div class="login-error" style="margin-bottom: 1rem;">
+    <div class="login-error">
       <i class="mdi mdi-alert-circle"></i>
       {{ t.login_error }}
     </div>
