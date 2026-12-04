@@ -3,6 +3,7 @@ var THEME_MODES = ['system', 'dark', 'light'];
 
 // Theme definitions with preview colors [bg-dark, accent, gold]
 var THEMES = [
+  { key: 'noir',      colors: ['#110a0c', '#fb7185', '#f5b14c'] },
   { key: 'homeassistant', colors: ['#111111', '#0080a6', '#ff9800'] },
   { key: 'classic',   colors: ['#1a0a0f', '#c0392b', '#d4a843'] },
   { key: 'vineyard',  colors: ['#0f1a12', '#3a863d', '#c9a84c'] },
@@ -56,7 +57,7 @@ function updateThemeSegmented() {
 }
 
 function updateThemeDropdown() {
-  var current = localStorage.getItem('wine-theme-name') || 'homeassistant';
+  var current = localStorage.getItem('wine-theme-name') || 'noir';
   // Update button display
   var btn = document.querySelector('.theme-dropdown-btn');
   if (btn) {
@@ -736,7 +737,7 @@ function _schedulePrefSync() {
 
 // Apply theme name on load (mode is handled by inline script + OS listener)
 (function() {
-  var name = localStorage.getItem('wine-theme-name') || 'homeassistant';
+  var name = localStorage.getItem('wine-theme-name') || 'noir';
   applyThemeName(name);
 })();
 

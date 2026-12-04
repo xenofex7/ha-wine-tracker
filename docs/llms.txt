@@ -41,7 +41,7 @@ Wine Tracker helps wine enthusiasts manage their personal wine collection with A
 - **Search & filter** by wine type, vintage year, grape variety, name, region, or notes
 - **Advanced filter** - combine multiple AND-conditions across any field (type, vintage, region, grape, rating, drink window, location, source, format, ...) in one popover; save named filter presets and re-apply them with one click
 - **Hamburger menu** on narrow viewports
-- **6 themes** × dark & light mode
+- **7 themes** × dark & light mode
 - **Server-side preferences** - theme, colour mode, view mode, table sort, show-empty and filter defaults are stored in the database (per user when auth is enabled), so they survive a cache clear and follow you across browsers and devices
 
 ### AI-Powered Recognition & Analysis
@@ -279,7 +279,7 @@ See `CLAUDE.md` for full project guidelines (in German).
 - Interactive hover: `var(--accent2)` or `color-mix()` - never hard-coded hex
 - Danger/success/warning: `var(--danger)` / `var(--success)` / `var(--warning)` - never hard-coded hex
 - Border-radius: Container `var(--radius)`, Popover 10px, Button 8px, Item 6px, Tag 4px
-- Test new components in all 6 themes × Dark + Light
+- Test new components in all 7 themes × Dark + Light
 
 ### Language
 - Code & commits: English

@@ -88,7 +88,7 @@ with its own logins.
 
 ### Platform
 
-- Six themes, each with a dark and a light mode
+- Seven themes, each with a dark and a light mode
 - Seven languages: German, English, French, Italian, Spanish, Portuguese, Dutch
 - Fully responsive, with a hamburger menu on narrow viewports
 - Home Assistant ingress: embedded in the HA sidebar

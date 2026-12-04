@@ -14,7 +14,7 @@
     </div>
     <div class="modal-body">
       <!-- Hidden element for translated theme labels -->
-      <span data-theme-labels='{"classic":"{{ t.theme_classic }}","vineyard":"{{ t.theme_vineyard }}","champagne":"{{ t.theme_champagne }}","slate":"{{ t.theme_slate }}","burgundy":"{{ t.theme_burgundy }}","homeassistant":"{{ t.theme_homeassistant }}"}'  style="display:none"></span>
+      <span data-theme-labels='{"classic":"{{ t.theme_classic }}","vineyard":"{{ t.theme_vineyard }}","champagne":"{{ t.theme_champagne }}","slate":"{{ t.theme_slate }}","burgundy":"{{ t.theme_burgundy }}","homeassistant":"{{ t.theme_homeassistant }}","noir":"{{ t.theme_noir }}"}'  style="display:none"></span>
 
       <div class="settings-section" data-settings-tab="appearance">
         <div class="settings-section-title">{{ t.settings_theme }}</div>
@@ -29,6 +29,11 @@
                 <i class="mdi mdi-chevron-down dd-arrow"></i>
               </button>
               <div class="theme-dropdown-list">
+                <div class="theme-dropdown-item" data-theme="noir" tabindex="0" role="button" onclick="setThemeName('noir')">
+                  <span class="theme-dots"><span class="theme-dot" style="background:#110a0c"></span><span class="theme-dot" style="background:#fb7185"></span><span class="theme-dot" style="background:#f5b14c"></span></span>
+                  <span>{{ t.theme_noir }}</span>
+                  <i class="mdi mdi-check dd-check"></i>
+                </div>
                 <div class="theme-dropdown-item" data-theme="homeassistant" tabindex="0" role="button" onclick="setThemeName('homeassistant')">
                   <span class="theme-dots"><span class="theme-dot" style="background:#111111"></span><span class="theme-dot" style="background:#0080a6"></span><span class="theme-dot" style="background:#ff9800"></span></span>
                   <span>{{ t.theme_homeassistant }}</span>
