@@ -13,6 +13,11 @@ configuration:
       Choose an AI provider for wine label recognition, or "none" to disable.
       When enabled, you can snap a photo of a wine label and AI will
       automatically fill in the wine details.
+      Tip: all AI settings are easier to manage inside the app (Settings > AI provider, with model list and connection test). Values set in the app take precedence over these fields.
+  chat_model:
+    name: Chat model (optional)
+    description: >-
+      Separate model for the sommelier chat only. Empty = same model as label recognition.
   anthropic_api_key:
     name: Anthropic API Key
     description: API key from console.anthropic.com. Required when AI provider is "anthropic".
@@ -51,3 +56,15 @@ configuration:
   mistral_model:
     name: Mistral Model
     description: Model name for Mistral (e.g. mistral-medium-latest).
+  openai_compatible_base_url:
+    name: OpenAI-compatible base URL
+    description: >-
+      Base URL of an OpenAI-compatible API (e.g. http://localhost:11434/v1 for Ollama, LM Studio or vLLM). Required when AI provider is "openai_compatible".
+  openai_compatible_api_key:
+    name: OpenAI-compatible API key
+    description: >-
+      API key for the OpenAI-compatible API. Usually not needed for local servers.
+  openai_compatible_model:
+    name: OpenAI-compatible model
+    description: >-
+      Model name for the OpenAI-compatible API (e.g. llama3.2). Required when AI provider is "openai_compatible".

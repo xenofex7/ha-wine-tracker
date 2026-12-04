@@ -192,10 +192,12 @@ Both deployments share the same settings. The add-on reads them from the
 Home Assistant add-on configuration page, the Docker container from
 environment variables.
 
-> **AI settings saved in the app win.** Provider, API key, model and chat model
-> can also be set under **Settings -> AI**, including a connection test. Those
-> values are stored in the database and override both the Home Assistant
-> options and the environment variables.
+> **Recommended: configure AI inside the app.** **Settings -> AI provider**
+> offers a provider picker, model lists loaded from the provider, masked key
+> fields and a connection test. Values saved there are stored in the database
+> and override both the Home Assistant options and the environment variables.
+> The options below remain available as an alternative; API keys are masked on
+> the Home Assistant configuration page.
 
 ### General
 

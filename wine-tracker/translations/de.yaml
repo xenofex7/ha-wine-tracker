@@ -13,6 +13,11 @@ configuration:
       Wähle einen KI-Anbieter für die Weinetikett-Erkennung, oder "none" zum Deaktivieren.
       Wenn aktiviert, kannst du ein Foto vom Etikett machen und die KI füllt die Weindetails
       automatisch aus.
+      Tipp: Alle KI-Einstellungen lassen sich bequemer direkt in der App setzen (Einstellungen > KI-Anbieter, mit Modell-Liste und Verbindungstest). Werte aus der App haben Vorrang vor diesen Feldern.
+  chat_model:
+    name: Chat-Modell (optional)
+    description: >-
+      Eigenes Modell nur für den Sommelier-Chat. Leer = gleiches Modell wie für die Etiketten-Erkennung.
   anthropic_api_key:
     name: Anthropic API-Schlüssel
     description: API-Schlüssel von console.anthropic.com. Erforderlich bei KI-Anbieter "anthropic".
@@ -51,3 +56,15 @@ configuration:
   mistral_model:
     name: Mistral Modell
     description: Modellname für Mistral (z.B. mistral-medium-latest).
+  openai_compatible_base_url:
+    name: OpenAI-kompatible Basis-URL
+    description: >-
+      Basis-URL einer OpenAI-kompatiblen API (z.B. http://localhost:11434/v1 für Ollama, LM Studio oder vLLM). Erforderlich bei KI-Anbieter "openai_compatible".
+  openai_compatible_api_key:
+    name: OpenAI-kompatibler API-Schlüssel
+    description: >-
+      API-Schlüssel der OpenAI-kompatiblen API. Bei lokalen Servern meist nicht nötig.
+  openai_compatible_model:
+    name: OpenAI-kompatibles Modell
+    description: >-
+      Modellname der OpenAI-kompatiblen API (z.B. llama3.2). Erforderlich bei KI-Anbieter "openai_compatible".

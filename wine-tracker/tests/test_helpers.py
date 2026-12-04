@@ -586,6 +586,25 @@ class TestAddonConfigSchema:
         assert defaults <= self._config_block("options")
         assert defaults <= self._config_block("schema")
 
+    def test_every_schema_key_is_translated_in_every_language(self):
+        import glob
+        import re
+        schema = self._config_block("schema")
+        files = glob.glob(os.path.join(APP_DIR, "..", "translations", "*.yaml"))
+        assert len(files) == 7
+        for path in files:
+            with open(path) as f:
+                translated = set(re.findall(r"^  ([a-z_]+):$", f.read(), re.MULTILINE))
+            assert translated == schema, path
+
+    def test_api_key_options_are_masked(self):
+        path = os.path.join(APP_DIR, "..", "config.yaml")
+        with open(path) as f:
+            schema = f.read().split("\nschema:\n", 1)[1]
+        key_lines = [l.strip() for l in schema.splitlines() if "_api_key:" in l]
+        assert len(key_lines) == 6
+        assert all(l.endswith(": password?") for l in key_lines), key_lines
+
 
 # ── _call_ai() provider dispatch ──────────────────────────────────────────────
 
