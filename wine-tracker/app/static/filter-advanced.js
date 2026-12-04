@@ -43,10 +43,10 @@
   ];
 
   var GROUPS = [
-    { key: 'text',         label: 'filter_group_text',        icon: 'mdi-format-text' },
-    { key: 'numbers',      label: 'filter_group_numbers',     icon: 'mdi-numeric' },
-    { key: 'choice',       label: 'filter_group_choice',      icon: 'mdi-format-list-bulleted' },
-    { key: 'drinkwindow',  label: 'filter_group_drinkwindow', icon: 'mdi-clock-outline' },
+    { key: 'text',         label: 'filter_group_text',        icon: 'lucide-type' },
+    { key: 'numbers',      label: 'filter_group_numbers',     icon: 'lucide-hash' },
+    { key: 'choice',       label: 'filter_group_choice',      icon: 'lucide-list' },
+    { key: 'drinkwindow',  label: 'filter_group_drinkwindow', icon: 'lucide-clock' },
   ];
 
   var OPS = {
@@ -351,11 +351,12 @@
     // modal is empty (so users see every group on first open).
     if (hasActive || expandIfEmpty) details.open = true;
     var summary = el('summary', { class: 'adv-filter-group-summary' }, [
-      el('i', { class: 'mdi ' + group.icon + ' adv-filter-group-icon' }),
+      el('i', { class: 'lucide ' + group.icon + ' adv-filter-group-icon' }),
       el('span', { class: 'adv-filter-group-label', text: tr(group.label) }),
       activeInGroup > 0
         ? el('span', { class: 'adv-filter-group-badge', text: String(activeInGroup) })
         : null,
+      el('i', { class: 'lucide lucide-chevron-down adv-filter-group-chevron' }),
     ]);
     details.appendChild(summary);
 
@@ -655,13 +656,13 @@
     var editBtn = el('button', {
       type: 'button', class: 'adv-filter-preset-edit',
       title: tr('filter_preset_edit'),
-      html: '<i class="mdi mdi-pencil-outline"></i>',
+      html: '<i class="lucide lucide-pencil"></i>',
       onclick: function (e) { e.stopPropagation(); enterEditMode(preset); },
     });
     var delBtn = el('button', {
       type: 'button', class: 'adv-filter-preset-delete',
       title: tr('filter_preset_delete'),
-      html: '<i class="mdi mdi-trash-can-outline"></i>',
+      html: '<i class="lucide lucide-trash-2"></i>',
       onclick: function (e) { e.stopPropagation(); confirmDeletePreset(preset); },
     });
     row.appendChild(nameBtn);

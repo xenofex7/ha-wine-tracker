@@ -216,7 +216,7 @@ var BOTTLE_FORMATS = {
 };
 
 function viewRow(icon, label, value) {
-  return '<div class="view-row"><i class="mdi ' + icon + '"></i>'
+  return '<div class="view-row"><i class="lucide ' + icon + '"></i>'
        + '<span class="view-label">' + escapeHtml(label) + '</span>'
        + '<span class="view-value">' + escapeHtml(String(value)) + '</span></div>';
 }
@@ -254,30 +254,30 @@ function openViewModal(id, wine) {
 
   if (w.rating && w.rating > 0) {
     var stars = '';
-    for (var i = 0; i < 5; i++) stars += '<i class="mdi ' + (i < w.rating ? 'mdi-star' : 'mdi-star-outline') + '"></i>';
+    for (var i = 0; i < 5; i++) stars += '<i class="lucide ' + (i < w.rating ? 'lucide-star-filled' : 'lucide-star') + '"></i>';
     html += '<div class="view-stars">' + stars + '</div>';
   }
 
   var details = '';
-  if (w.producer) details += viewRow('mdi-home-city-outline', T.label_producer || 'Producer', w.producer);
-  details += viewRow('mdi-bottle-wine', T.label_quantity || 'Quantity', w.quantity);
+  if (w.producer) details += viewRow('lucide-building-2', T.label_producer || 'Producer', w.producer);
+  details += viewRow('lucide-bottle-wine', T.label_quantity || 'Quantity', w.quantity);
   if (w.bottle_format && parseFloat(w.bottle_format) !== 0.75) {
     var fmt = BOTTLE_FORMATS[parseFloat(w.bottle_format)] || w.bottle_format + ' l';
-    details += viewRow('mdi-ruler', T.label_bottle_format || 'Format', fmt);
+    details += viewRow('lucide-ruler', T.label_bottle_format || 'Format', fmt);
   }
-  if (w.grape) details += viewRow('mdi-fruit-grapes', T.label_grape || 'Grape', w.grape);
-  if (w.alcohol_pct) details += viewRow('mdi-percent-outline', T.label_alcohol_pct || 'Alcohol', w.alcohol_pct + '% vol');
-  if (w.purchased_at) details += viewRow('mdi-cart', T.label_purchased_at || 'Purchased at', w.purchased_at);
+  if (w.grape) details += viewRow('lucide-grape', T.label_grape || 'Grape', w.grape);
+  if (w.alcohol_pct) details += viewRow('lucide-percent', T.label_alcohol_pct || 'Alcohol', w.alcohol_pct + '% vol');
+  if (w.purchased_at) details += viewRow('lucide-shopping-cart', T.label_purchased_at || 'Purchased at', w.purchased_at);
   if (w.price) {
-    details += viewRow('mdi-cash', T.label_price || 'Price', CURRENCY + ' ' + Number(w.price).toFixed(2));
+    details += viewRow('lucide-banknote', T.label_price || 'Price', CURRENCY + ' ' + Number(w.price).toFixed(2));
   }
   if (w.drink_from || w.drink_until) {
     var window_str = (w.drink_from || '?') + ' - ' + (w.drink_until || '?');
-    details += viewRow('mdi-calendar-range', T.view_drink_window || 'Drink window', window_str);
+    details += viewRow('lucide-calendar-range', T.view_drink_window || 'Drink window', window_str);
   }
-  if (w.location) details += viewRow('mdi-map-marker', T.label_location || 'Location', w.location);
+  if (w.location) details += viewRow('lucide-map-pin', T.label_location || 'Location', w.location);
   if (w.vivino_id) {
-    details += '<div class="view-row"><i class="mdi mdi-open-in-new"></i>'
+    details += '<div class="view-row"><i class="lucide lucide-external-link"></i>'
              + '<span class="view-label">Vivino</span>'
              + '<a href="https://www.vivino.com/w/' + w.vivino_id + '" target="_blank" rel="noopener" class="view-vivino-link view-value">vivino.com</a></div>';
   }

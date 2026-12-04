@@ -116,7 +116,7 @@ function startNewChatSession() {
 
 function loadChatSessionList() {
   var body = document.getElementById('chatSessionListBody');
-  body.innerHTML = '<div style="padding:16px;text-align:center;color:var(--muted);"><i class="mdi mdi-loading mdi-spin"></i></div>';
+  body.innerHTML = '<div style="padding:16px;text-align:center;color:var(--muted);"><i class="lucide lucide-loader-circle lucide-spin"></i></div>';
   fetch(INGRESS + '/api/chat/sessions')
     .then(function(r) { return r.json(); })
     .then(function(data) {
@@ -135,14 +135,14 @@ function loadChatSessionList() {
           dateStr = d.toLocaleDateString(document.documentElement.lang, {day: '2-digit', month: '2-digit', year: 'numeric'});
         }
         html += '<div class="chat-session-item' + (isActive ? ' active' : '') + '" tabindex="0" role="button" onclick="loadChatSession(' + s.id + ')">';
-        html += '<div class="chat-session-item-icon"><i class="mdi mdi-chat-outline"></i></div>';
+        html += '<div class="chat-session-item-icon"><i class="lucide lucide-message-circle"></i></div>';
         html += '<div class="chat-session-item-info">';
         html += '<div class="chat-session-item-title">' + escapeHtml(title) + '</div>';
         var msgLabel = s.message_count === 1 ? (T.chat_message || 'message') : (T.chat_messages || 'messages');
         html += '<div class="chat-session-item-date">' + escapeHtml(dateStr) + ' · ' + s.message_count + ' ' + msgLabel + '</div>';
         html += '</div>';
         if (!AUTH_READONLY) {
-          html += '<button class="chat-session-delete" onclick="event.stopPropagation();deleteChatSession(' + s.id + ')" title="' + (T.chat_delete || 'Delete chat') + '"><i class="mdi mdi-delete-outline"></i></button>';
+          html += '<button class="chat-session-delete" onclick="event.stopPropagation();deleteChatSession(' + s.id + ')" title="' + (T.chat_delete || 'Delete chat') + '"><i class="lucide lucide-trash-2"></i></button>';
         }
         html += '</div>';
       });
@@ -191,13 +191,13 @@ function removeChatImage() {
 
 function appendChatWineAction(w) {
   var label = w.name + (w.year ? ' ' + w.year : '');
-  var icon = 'mdi-check-circle';
+  var icon = 'lucide-circle-check';
   var msg = T.chat_wine_added || 'added to cellar';
   var cssClass = 'chat-wine-added';
   if (w.action === 'edited') {
     msg = T.chat_wine_edited || 'updated';
   } else if (w.action === 'deleted') {
-    icon = 'mdi-delete-check';
+    icon = 'lucide-trash-2';
     msg = T.chat_wine_deleted || 'removed from cellar';
     cssClass = 'chat-wine-deleted';
   }
@@ -206,7 +206,7 @@ function appendChatWineAction(w) {
     : '<a href="wine:' + w.id + '">' + escapeHtml(label) + '</a>';
   appendChatMessage('assistant',
     '<div class="' + cssClass + '">'
-    + '<i class="mdi ' + icon + '"></i> '
+    + '<i class="lucide ' + icon + '"></i> '
     + linkHtml + ' ' + msg
     + '</div>', true);
 }

@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, interactive-widget=resizes-content">
 <link rel="icon" href="{{ url_for('static', filename='favicon.ico') }}" type="image/x-icon">
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@mdi/font@7/css/materialdesignicons.min.css">
+<link rel="stylesheet" href="{{ ingress }}/static/lucide.css">
 <link rel="stylesheet" href="{{ ingress }}/static/style.css">
 <script>
 (function(){var p={{ user_prefs | tojson }};var any=false;for(var k in p){any=true;try{localStorage.setItem(k,p[k])}catch(e){}}window._serverPrefsEmpty=!any;var n=localStorage.getItem('wine-theme-name')||'noir';if(n&&n!=='classic')document.documentElement.setAttribute('data-theme',n);var s=localStorage.getItem('wine-theme')||'system';var e=s==='system'?(window.matchMedia('(prefers-color-scheme:light)').matches?'light':'dark'):s;if(e==='light')document.documentElement.classList.add('light');})();
@@ -20,7 +20,7 @@
     <a class="nav-link" href="{{ ingress }}/timeline">{{ t.timeline }}</a>
     <a class="nav-link" href="{{ ingress }}/stats">{{ t.stats_title }}</a>
   </nav>
-  <button class="nav-hamburger" onclick="toggleNavMenu(event)" aria-label="Menu"><i class="mdi mdi-menu"></i></button>
+  <button class="nav-hamburger" onclick="toggleNavMenu(event)" aria-label="Menu"><i class="lucide lucide-menu"></i></button>
   <div class="nav-menu" id="navMenu">
     <a href="{{ ingress }}/" class="nav-menu-item">{{ t.nav_cellar }}</a>
     <a href="{{ ingress }}/timeline" class="nav-menu-item">{{ t.timeline }}</a>
@@ -28,10 +28,10 @@
   </div>
   <div class="header-spacer"></div>
   <div class="chat-header-actions">
-    <button class="chat-header-btn" onclick="toggleChatSidebar()" title="{{ t.chat_history }}"><i class="mdi mdi-history"></i></button>
-    <button class="chat-header-btn" onclick="startNewChatSession()" title="{{ t.chat_new }}"><i class="mdi mdi-plus"></i></button>
+    <button class="chat-header-btn" onclick="toggleChatSidebar()" title="{{ t.chat_history }}"><i class="lucide lucide-history"></i></button>
+    <button class="chat-header-btn" onclick="startNewChatSession()" title="{{ t.chat_new }}"><i class="lucide lucide-plus"></i></button>
   </div>
-  <button class="theme-toggle" onclick="openModal('settingsModal')" title="{{ t.settings_title }}"><i class="mdi mdi-cog"></i></button>
+  <button class="theme-toggle" onclick="openModal('settingsModal')" title="{{ t.settings_title }}"><i class="lucide lucide-settings"></i></button>
 </header>
 
 <!-- Full page chat content -->
@@ -40,14 +40,14 @@
   <div class="chat-fullpage-sidebar" id="chatSidebar">
     <div class="chat-sidebar-header">
       <span>{{ t.chat_history }}</span>
-      <button class="chat-header-btn chat-sidebar-close" onclick="toggleChatSidebar()" title="{{ t.btn_close }}"><i class="mdi mdi-close"></i></button>
+      <button class="chat-header-btn chat-sidebar-close" onclick="toggleChatSidebar()" title="{{ t.btn_close }}"><i class="lucide lucide-x"></i></button>
     </div>
     <div class="chat-sidebar-body" id="chatSessionListBody"></div>
   </div>
   <div class="chat-fullpage-main">
     <div class="chat-fullpage-toolbar">
-      <button class="chat-header-btn" onclick="toggleChatSidebar()" title="{{ t.chat_history }}"><i class="mdi mdi-history"></i></button>
-      <button class="chat-header-btn" onclick="startNewChatSession()" title="{{ t.chat_new }}"><i class="mdi mdi-plus"></i></button>
+      <button class="chat-header-btn" onclick="toggleChatSidebar()" title="{{ t.chat_history }}"><i class="lucide lucide-history"></i></button>
+      <button class="chat-header-btn" onclick="startNewChatSession()" title="{{ t.chat_new }}"><i class="lucide lucide-plus"></i></button>
     </div>
     <div class="chat-fullpage-messages" id="chatMessages">
       <div class="chat-welcome">
@@ -64,19 +64,19 @@
 <!-- Bottom tab bar for mobile -->
 <nav class="bottom-tab-bar">
   <a href="{{ ingress }}/" class="tab-item">
-    <i class="mdi mdi-bottle-wine"></i>
+    <i class="lucide lucide-bottle-wine"></i>
     <span>{{ t.nav_cellar }}</span>
   </a>
   <a href="{{ ingress }}/chat" class="tab-item active">
-    <i class="mdi mdi-chat"></i>
+    <i class="lucide lucide-message-circle"></i>
     <span>{{ t.chat_title }}</span>
   </a>
   <a href="{{ ingress }}/timeline" class="tab-item">
-    <i class="mdi mdi-timeline-text-outline"></i>
+    <i class="lucide lucide-timeline"></i>
     <span>{{ t.timeline }}</span>
   </a>
   <a href="{{ ingress }}/stats" class="tab-item">
-    <i class="mdi mdi-chart-bar"></i>
+    <i class="lucide lucide-chart-column"></i>
     <span>{{ t.stats_title }}</span>
   </a>
 </nav>

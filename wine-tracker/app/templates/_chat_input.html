@@ -4,12 +4,12 @@
 </div>
 <div class="chat-input-row">
   <button class="chat-upload-btn" onclick="document.getElementById('chatImageInput').click()" title="{{ t.chat_upload_image }}">
-    <i class="mdi mdi-camera"></i>
+    <i class="lucide lucide-camera"></i>
   </button>
   <input type="file" id="chatImageInput" accept="image/jpeg,image/png,image/webp,image/gif" style="display:none" onchange="previewChatImage(this)">
   <input type="text" id="chatInput" placeholder="{{ t.chat_placeholder }}"
          onkeydown="if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();sendChatMessage();}">
   <button class="chat-send" id="chatSendBtn" onclick="sendChatMessage()" title="{{ t.chat_send }}">
-    <i class="mdi mdi-send"></i>
+    <i class="lucide lucide-send"></i>
   </button>
 </div>

@@ -2,17 +2,17 @@
 <!-- ═══════════════ WINE SOMMELIER CHAT ═══════════════ -->
 <div class="chat-panel" id="chatPanel">
   <div class="chat-header">
-    <span><i class="mdi mdi-chat"></i> {{ t.chat_title }}</span>
+    <span><i class="lucide lucide-message-circle"></i> {{ t.chat_title }}</span>
     <div style="display:flex;gap:4px;align-items:center;">
-      <button class="chat-header-btn" onclick="toggleChatSessionList()" title="{{ t.chat_history }}"><i class="mdi mdi-history"></i></button>
-      <button class="chat-header-btn" onclick="startNewChatSession()" title="{{ t.chat_new }}"><i class="mdi mdi-plus"></i></button>
+      <button class="chat-header-btn" onclick="toggleChatSessionList()" title="{{ t.chat_history }}"><i class="lucide lucide-history"></i></button>
+      <button class="chat-header-btn" onclick="startNewChatSession()" title="{{ t.chat_new }}"><i class="lucide lucide-plus"></i></button>
       <button class="chat-close" onclick="toggleChatPanel()">&times;</button>
     </div>
   </div>
   <!-- Session list overlay -->
   <div class="chat-session-list" id="chatSessionList" style="display:none;">
     <div class="chat-session-list-header">
-      <span><i class="mdi mdi-history"></i> {{ t.chat_history }}</span>
+      <span><i class="lucide lucide-history"></i> {{ t.chat_history }}</span>
       <button class="chat-close" onclick="toggleChatSessionList()">&times;</button>
     </div>
     <div class="chat-session-list-body" id="chatSessionListBody"></div>

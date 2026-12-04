@@ -22,7 +22,7 @@
       <div class="adv-filter-edit-banner" id="advFilterEditBanner" hidden>
         <span class="adv-filter-edit-label">{{ t.filter_preset_editing }}</span>
         <input type="text" class="adv-filter-edit-input" id="advFilterEditName" aria-label="{{ t.filter_preset_editing }}">
-        <button class="adv-filter-edit-cancel" onclick="AdvancedFilter.cancelEdit()" title="{{ t.filter_advanced_cancel }}"><i class="mdi mdi-close"></i></button>
+        <button class="adv-filter-edit-cancel" onclick="AdvancedFilter.cancelEdit()" title="{{ t.filter_advanced_cancel }}"><i class="lucide lucide-x"></i></button>
       </div>
 
       <!-- Groups (5 accordions, rendered by JS) -->
@@ -31,17 +31,17 @@
     </div>
     <div class="modal-footer adv-filter-footer">
       <button type="button" class="btn-cancel" id="advFilterResetBtn" onclick="AdvancedFilter.reset()">
-        <i class="mdi mdi-refresh"></i> {{ t.filter_advanced_reset }}
+        <i class="lucide lucide-refresh-cw"></i> {{ t.filter_advanced_reset }}
       </button>
       <div class="adv-filter-footer-right">
         <button type="button" class="btn-cancel" id="advFilterSaveBtn" onclick="AdvancedFilter.openSaveDialog()" hidden>
-          <i class="mdi mdi-content-save-outline"></i> <span id="advFilterSaveLabel">{{ t.filter_preset_save }}</span>
+          <i class="lucide lucide-save"></i> <span id="advFilterSaveLabel">{{ t.filter_preset_save }}</span>
         </button>
         <button type="button" class="btn-cancel" id="advFilterSaveAsNewBtn" onclick="AdvancedFilter.openSaveAsNewDialog()" hidden>
-          <i class="mdi mdi-content-save-plus-outline"></i> {{ t.filter_preset_save_as_new }}
+          <i class="lucide lucide-save-plus"></i> {{ t.filter_preset_save_as_new }}
         </button>
         <button type="button" class="btn-submit" onclick="AdvancedFilter.apply()">
-          <i class="mdi mdi-check"></i> {{ t.filter_advanced_apply }}
+          <i class="lucide lucide-check"></i> {{ t.filter_advanced_apply }}
         </button>
       </div>
     </div>
@@ -70,7 +70,7 @@
         {{ t.filter_advanced_cancel }}
       </button>
       <button type="button" class="btn-submit" id="advFilterNameOkBtn" onclick="AdvancedFilter.confirmNameDialog()">
-        <i class="mdi mdi-content-save-outline"></i> {{ t.filter_preset_save_btn }}
+        <i class="lucide lucide-save"></i> {{ t.filter_preset_save_btn }}
       </button>
     </div>
   </div>

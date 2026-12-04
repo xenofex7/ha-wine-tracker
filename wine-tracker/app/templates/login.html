@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <link rel="icon" href="{{ url_for('static', filename='favicon.ico') }}" type="image/x-icon">
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@mdi/font@7/css/materialdesignicons.min.css">
+<link rel="stylesheet" href="{{ url_for('static', filename='lucide.css') }}">
 <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
 <script>
 (function(){var n=localStorage.getItem('wine-theme-name')||'noir';if(n&&n!=='classic')document.documentElement.setAttribute('data-theme',n);var s=localStorage.getItem('wine-theme')||'system';var e=s==='system'?(window.matchMedia('(prefers-color-scheme:light)').matches?'light':'dark'):s;if(e==='light')document.documentElement.classList.add('light');})();
@@ -19,7 +19,7 @@
 
     {% if error %}
     <div class="login-error">
-      <i class="mdi mdi-alert-circle"></i>
+      <i class="lucide lucide-circle-alert"></i>
       {{ t.login_error }}
     </div>
     {% endif %}

@@ -12,13 +12,13 @@
       <div class="modal-header-actions">
         <div class="vivino-id-popover-wrap" id="vivinoIdWrap" style="display:none">
           <button type="button" class="btn-header-icon" id="vivinoIdTriggerBtn" onclick="toggleVivinoIdPopover()" title="{{ t.vivino_id_title }}">
-            <i class="mdi mdi-code-tags"></i>
+            <i class="lucide lucide-code-xml"></i>
           </button>
           <div class="vivino-id-popover" id="vivinoIdPopover" style="display:none">
             <label class="vivino-id-label">{{ t.vivino_id_title }}</label>
             <div class="vivino-id-row">
               <input type="text" id="vivinoIdInput" class="vivino-id-input" placeholder="{{ t.vivino_id_placeholder }}" oninput="updateVivinoIdFromPopover()">
-              <a id="vivinoIdTestLink" class="vivino-id-test-link" href="#" target="_blank" rel="noopener" style="display:none" title="{{ t.vivino_id_test }}"><i class="mdi mdi-open-in-new"></i></a>
+              <a id="vivinoIdTestLink" class="vivino-id-test-link" href="#" target="_blank" rel="noopener" style="display:none" title="{{ t.vivino_id_test }}"><i class="lucide lucide-external-link"></i></a>
             </div>
           </div>
         </div>
@@ -34,7 +34,7 @@
       <div class="source-options">
         {% if ai_enabled %}
         <div class="source-option" tabindex="0" role="button" onclick="onSourceAi()">
-          <i class="mdi mdi-camera"></i>
+          <i class="lucide lucide-camera"></i>
           <div class="source-text">
             <div class="source-label">{{ t.ai_step_title }}</div>
             <div class="source-desc">{{ t.source_ai_desc }}</div>
@@ -42,14 +42,14 @@
         </div>
         {% endif %}
         <div class="source-option" tabindex="0" role="button" onclick="onSourceVivino()">
-          <i class="mdi mdi-magnify"></i>
+          <i class="lucide lucide-search"></i>
           <div class="source-text">
             <div class="source-label">{{ t.vivino_title }}</div>
             <div class="source-desc">{{ t.vivino_desc }}</div>
           </div>
         </div>
         <div class="source-option" tabindex="0" role="button" onclick="skipToManual()">
-          <i class="mdi mdi-pencil"></i>
+          <i class="lucide lucide-pencil"></i>
           <div class="source-text">
             <div class="source-label">{{ t.ai_skip }}</div>
             <div class="source-desc">{{ t.manual_desc }}</div>
@@ -65,7 +65,7 @@
       <p>{{ t.ai_step_subtitle }}</p>
 
       <div class="ai-upload-area" id="aiUploadArea">
-        <i class="mdi mdi-camera"></i>
+        <i class="lucide lucide-camera"></i>
         <span>{{ t.ai_upload_btn }}</span>
         <input type="file" accept="image/*" capture="environment" onchange="handleAiImage(this.files[0])">
       </div>
@@ -92,7 +92,7 @@
 
     <!-- Vivino Panel (shown after clicking Vivino option) -->
     <div id="vivinoStep" class="vivino-panel" style="display:none;">
-      <h3><i class="mdi mdi-magnify"></i> {{ t.vivino_title }}</h3>
+      <h3><i class="lucide lucide-search"></i> {{ t.vivino_title }}</h3>
       <p>{{ t.vivino_desc }}</p>
       <input type="text" class="vivino-search-input" id="vivinoSearchInput"
              placeholder="{{ t.vivino_placeholder }}" oninput="debouncedVivinoSearch()">
@@ -113,12 +113,12 @@
         <div class="form-photo-panel">
           <label>{{ t.label_photo }}</label>
           <div class="img-preview" id="winePreview">
-            <i class="mdi mdi-camera" style="font-size:2rem; opacity:.5"></i>
+            <i class="lucide lucide-camera" style="font-size:2rem; opacity:.5"></i>
             <input type="file" name="image" accept="image/*"
                    onchange="previewImg(this,'winePreview')">
             <div class="img-actions" id="imgActions" style="display:none">
-              <button type="button" class="img-action-btn" onclick="rotateWineImage()" title="{{ t.img_rotate }}"><i class="mdi mdi-rotate-right"></i></button>
-              <button type="button" class="img-action-btn danger" onclick="deleteWineImage()" title="{{ t.img_delete }}"><i class="mdi mdi-delete"></i></button>
+              <button type="button" class="img-action-btn" onclick="rotateWineImage()" title="{{ t.img_rotate }}"><i class="lucide lucide-rotate-cw"></i></button>
+              <button type="button" class="img-action-btn danger" onclick="deleteWineImage()" title="{{ t.img_delete }}"><i class="lucide lucide-trash-2"></i></button>
             </div>
           </div>
         </div>
@@ -129,16 +129,16 @@
         <div class="form-footer" id="formFooter">
           <div class="reload-popover-wrap" id="reloadPopoverWrap" style="display:none">
             <button type="button" class="btn-reload-trigger" id="reloadTriggerBtn" onclick="toggleReloadPopover()" title="{{ t.btn_reload }}">
-              <i class="mdi mdi-refresh"></i>
+              <i class="lucide lucide-refresh-cw"></i>
             </button>
             <div class="reload-popover" id="reloadPopover" style="display:none">
               {% if ai_enabled %}
               <button type="button" class="reload-popover-option" onclick="reloadViaAi(); closeReloadPopover();">
-                <i class="mdi mdi-robot"></i> {{ t.reload_ai_desc }}
+                <i class="lucide lucide-bot"></i> {{ t.reload_ai_desc }}
               </button>
               {% endif %}
               <button type="button" class="reload-popover-option" onclick="reloadViaVivino(); closeReloadPopover();">
-                <i class="mdi mdi-web"></i> {{ t.reload_vivino_desc }}
+                <i class="lucide lucide-globe"></i> {{ t.reload_vivino_desc }}
               </button>
             </div>
           </div>
@@ -229,15 +229,15 @@ function openWineModal(id, wine) {
     if (!img) { img = document.createElement('img'); preview.prepend(img); }
     img.src = INGRESS + '/uploads/' + w.image;
     preview.childNodes.forEach(function(n) { if (n.nodeType === 3) n.textContent = ''; });
-    var camIcon = preview.querySelector('.mdi-camera');
+    var camIcon = preview.querySelector('.lucide-camera');
     if (camIcon) camIcon.style.display = 'none';
     if (imgActions) imgActions.style.display = '';
   } else {
     if (img) img.remove();
-    var hasIcon = preview.querySelector('.mdi-camera');
+    var hasIcon = preview.querySelector('.lucide-camera');
     if (!hasIcon) {
       var cam = document.createElement('i');
-      cam.className = 'mdi mdi-camera';
+      cam.className = 'lucide lucide-camera';
       cam.style.cssText = 'font-size:2rem; opacity:.5';
       preview.insertBefore(cam, preview.firstChild);
     } else { hasIcon.style.display = ''; }
@@ -284,10 +284,10 @@ function showSourceStep() {
     var opts = sourceStep.querySelectorAll('.source-option');
     opts.forEach(function(opt) {
       var desc = opt.querySelector('.source-desc');
-      var icon = opt.querySelector('.mdi');
-      if (icon && icon.classList.contains('mdi-camera') && desc) desc.textContent = T.source_ai_desc;
-      if (icon && icon.classList.contains('mdi-magnify') && desc) desc.textContent = T.vivino_desc;
-      if (icon && icon.classList.contains('mdi-pencil') && desc) desc.textContent = T.manual_desc;
+      var icon = opt.querySelector('.lucide');
+      if (icon && icon.classList.contains('lucide-camera') && desc) desc.textContent = T.source_ai_desc;
+      if (icon && icon.classList.contains('lucide-search') && desc) desc.textContent = T.vivino_desc;
+      if (icon && icon.classList.contains('lucide-pencil') && desc) desc.textContent = T.manual_desc;
     });
   }
   if (aiStep) aiStep.style.display = 'none';
@@ -438,7 +438,7 @@ function renderVivinoResults(items) {
 
     var ratingHtml = '';
     if (item.rating) {
-      ratingHtml = '<span class="vivino-result-rating"><i class="mdi mdi-star"></i> ' +
+      ratingHtml = '<span class="vivino-result-rating"><i class="lucide lucide-star-filled"></i> ' +
         Number(item.rating).toFixed(1) + '</span>';
     }
 
@@ -448,7 +448,7 @@ function renderVivinoResults(items) {
     };
     var imgHtml = item.image_url
       ? '<img class="vivino-result-img" src="' + esc(item.image_url) + '" alt="" loading="lazy">'
-      : '<div class="vivino-result-img" style="display:flex;align-items:center;justify-content:center;background:var(--surface);"><i class="mdi mdi-glass-wine" style="font-size:1.5rem;opacity:.4"></i></div>';
+      : '<div class="vivino-result-img" style="display:flex;align-items:center;justify-content:center;background:var(--surface);"><i class="lucide lucide-wine" style="font-size:1.5rem;opacity:.4"></i></div>';
 
     return '<div class="vivino-result-item" tabindex="0" role="button" onclick="selectVivinoResult(' + idx + ')">' +
       imgHtml +
@@ -530,7 +530,7 @@ function downloadVivinoImage(url) {
       var img = preview.querySelector('img');
       if (!img) { img = document.createElement('img'); preview.prepend(img); }
       img.src = INGRESS + '/uploads/' + data.filename;
-      var cam = preview.querySelector('.mdi-camera');
+      var cam = preview.querySelector('.lucide-camera');
       if (cam) cam.style.display = 'none';
     }
   })
@@ -617,7 +617,7 @@ function populateFormFromAi(fields, imageFilename) {
     var img = preview.querySelector('img');
     if (!img) { img = document.createElement('img'); preview.prepend(img); }
     img.src = INGRESS + '/uploads/' + imageFilename;
-    var cam = preview.querySelector('.mdi-camera');
+    var cam = preview.querySelector('.lucide-camera');
     if (cam) cam.style.display = 'none';
   }
 
@@ -702,7 +702,7 @@ function populateFormMerge(fields, imageFilename) {
         var img = document.createElement('img');
         img.src = INGRESS + '/uploads/' + imageFilename;
         preview.prepend(img);
-        var cam = preview.querySelector('.mdi-camera');
+        var cam = preview.querySelector('.lucide-camera');
         if (cam) cam.style.display = 'none';
       }
       filled++;
@@ -751,15 +751,15 @@ document.addEventListener('click', function(e) {
 function setReloadLoading(on) {
   var btn = document.getElementById('reloadTriggerBtn');
   if (!btn) return;
-  var icon = btn.querySelector('.mdi');
+  var icon = btn.querySelector('.lucide');
   if (on) {
     btn.disabled = true;
     btn.classList.add('loading');
-    if (icon) { icon.className = 'mdi mdi-loading mdi-spin'; }
+    if (icon) { icon.className = 'lucide lucide-loader-circle lucide-spin'; }
   } else {
     btn.disabled = false;
     btn.classList.remove('loading');
-    if (icon) { icon.className = 'mdi mdi-refresh'; }
+    if (icon) { icon.className = 'lucide lucide-refresh-cw'; }
   }
 }
 

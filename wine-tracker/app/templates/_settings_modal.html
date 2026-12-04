@@ -6,11 +6,11 @@
       <button class="modal-close icon-btn" aria-label="{{ t.btn_close }}" onclick="closeModal('settingsModal')">&times;</button>
     </div>
     <div class="settings-tabs">
-      <button type="button" class="settings-tab" data-tab="appearance" onclick="switchSettingsTab('appearance')"><i class="mdi mdi-palette-outline"></i> {{ t.settings_theme }}</button>
-      {% if not auth_readonly %}<button type="button" class="settings-tab" data-tab="ai" onclick="switchSettingsTab('ai')"><i class="mdi mdi-robot-outline"></i> {{ t.settings_ai }}</button>{% endif %}
-      {% if ai_enabled %}<button type="button" class="settings-tab" data-tab="sommelier" onclick="switchSettingsTab('sommelier')"><i class="mdi mdi-chat-outline"></i> {{ t.settings_chat }}</button>{% endif %}
-      <button type="button" class="settings-tab" data-tab="data" onclick="switchSettingsTab('data')"><i class="mdi mdi-database-outline"></i> {{ t.settings_data }}</button>
-      <button type="button" class="settings-tab" data-tab="about" onclick="switchSettingsTab('about')"><i class="mdi mdi-information-outline"></i> {{ t.settings_about }}</button>
+      <button type="button" class="settings-tab" data-tab="appearance" onclick="switchSettingsTab('appearance')"><i class="lucide lucide-palette"></i> {{ t.settings_theme }}</button>
+      {% if not auth_readonly %}<button type="button" class="settings-tab" data-tab="ai" onclick="switchSettingsTab('ai')"><i class="lucide lucide-bot"></i> {{ t.settings_ai }}</button>{% endif %}
+      {% if ai_enabled %}<button type="button" class="settings-tab" data-tab="sommelier" onclick="switchSettingsTab('sommelier')"><i class="lucide lucide-message-circle"></i> {{ t.settings_chat }}</button>{% endif %}
+      <button type="button" class="settings-tab" data-tab="data" onclick="switchSettingsTab('data')"><i class="lucide lucide-database"></i> {{ t.settings_data }}</button>
+      <button type="button" class="settings-tab" data-tab="about" onclick="switchSettingsTab('about')"><i class="lucide lucide-info"></i> {{ t.settings_about }}</button>
     </div>
     <div class="modal-body">
       <!-- Hidden element for translated theme labels -->
@@ -26,43 +26,43 @@
               <button type="button" class="theme-dropdown-btn" onclick="toggleThemeDropdown(event)">
                 <span class="theme-dots"></span>
                 <span class="dd-label">Classic</span>
-                <i class="mdi mdi-chevron-down dd-arrow"></i>
+                <i class="lucide lucide-chevron-down dd-arrow"></i>
               </button>
               <div class="theme-dropdown-list">
                 <div class="theme-dropdown-item" data-theme="noir" tabindex="0" role="button" onclick="setThemeName('noir')">
                   <span class="theme-dots"><span class="theme-dot" style="background:#110a0c"></span><span class="theme-dot" style="background:#fb7185"></span><span class="theme-dot" style="background:#f5b14c"></span></span>
                   <span>{{ t.theme_noir }}</span>
-                  <i class="mdi mdi-check dd-check"></i>
+                  <i class="lucide lucide-check dd-check"></i>
                 </div>
                 <div class="theme-dropdown-item" data-theme="homeassistant" tabindex="0" role="button" onclick="setThemeName('homeassistant')">
                   <span class="theme-dots"><span class="theme-dot" style="background:#111111"></span><span class="theme-dot" style="background:#0080a6"></span><span class="theme-dot" style="background:#ff9800"></span></span>
                   <span>{{ t.theme_homeassistant }}</span>
-                  <i class="mdi mdi-check dd-check"></i>
+                  <i class="lucide lucide-check dd-check"></i>
                 </div>
                 <div class="theme-dropdown-item" data-theme="classic" tabindex="0" role="button" onclick="setThemeName('classic')">
                   <span class="theme-dots"><span class="theme-dot" style="background:#1a0a0f"></span><span class="theme-dot" style="background:#c0392b"></span><span class="theme-dot" style="background:#d4a843"></span></span>
                   <span>{{ t.theme_classic }}</span>
-                  <i class="mdi mdi-check dd-check"></i>
+                  <i class="lucide lucide-check dd-check"></i>
                 </div>
                 <div class="theme-dropdown-item" data-theme="vineyard" tabindex="0" role="button" onclick="setThemeName('vineyard')">
                   <span class="theme-dots"><span class="theme-dot" style="background:#0f1a12"></span><span class="theme-dot" style="background:#3a863d"></span><span class="theme-dot" style="background:#c9a84c"></span></span>
                   <span>{{ t.theme_vineyard }}</span>
-                  <i class="mdi mdi-check dd-check"></i>
+                  <i class="lucide lucide-check dd-check"></i>
                 </div>
                 <div class="theme-dropdown-item" data-theme="champagne" tabindex="0" role="button" onclick="setThemeName('champagne')">
                   <span class="theme-dots"><span class="theme-dot" style="background:#1a1508"></span><span class="theme-dot" style="background:#8c722a"></span><span class="theme-dot" style="background:#d4a843"></span></span>
                   <span>{{ t.theme_champagne }}</span>
-                  <i class="mdi mdi-check dd-check"></i>
+                  <i class="lucide lucide-check dd-check"></i>
                 </div>
                 <div class="theme-dropdown-item" data-theme="slate" tabindex="0" role="button" onclick="setThemeName('slate')">
                   <span class="theme-dots"><span class="theme-dot" style="background:#12151c"></span><span class="theme-dot" style="background:#4368f9"></span><span class="theme-dot" style="background:#c9a84c"></span></span>
                   <span>{{ t.theme_slate }}</span>
-                  <i class="mdi mdi-check dd-check"></i>
+                  <i class="lucide lucide-check dd-check"></i>
                 </div>
                 <div class="theme-dropdown-item" data-theme="burgundy" tabindex="0" role="button" onclick="setThemeName('burgundy')">
                   <span class="theme-dots"><span class="theme-dot" style="background:#180a1c"></span><span class="theme-dot" style="background:#ab47bc"></span><span class="theme-dot" style="background:#d4a843"></span></span>
                   <span>{{ t.theme_burgundy }}</span>
-                  <i class="mdi mdi-check dd-check"></i>
+                  <i class="lucide lucide-check dd-check"></i>
                 </div>
               </div>
             </div>
@@ -75,15 +75,15 @@
             <div class="view-mode-radios">
               <label class="view-mode-radio" onclick="setThemeMode('system')">
                 <input type="radio" name="themeMode" value="system" checked>
-                <span><i class="mdi mdi-laptop"></i> {{ t.theme_system }}</span>
+                <span><i class="lucide lucide-laptop"></i> {{ t.theme_system }}</span>
               </label>
               <label class="view-mode-radio" onclick="setThemeMode('dark')">
                 <input type="radio" name="themeMode" value="dark">
-                <span><i class="mdi mdi-weather-night"></i> {{ t.theme_dark }}</span>
+                <span><i class="lucide lucide-moon"></i> {{ t.theme_dark }}</span>
               </label>
               <label class="view-mode-radio" onclick="setThemeMode('light')">
                 <input type="radio" name="themeMode" value="light">
-                <span><i class="mdi mdi-weather-sunny"></i> {{ t.theme_light }}</span>
+                <span><i class="lucide lucide-sun"></i> {{ t.theme_light }}</span>
               </label>
             </div>
           </div>
@@ -95,19 +95,19 @@
             <div class="view-mode-radios">
               <label class="view-mode-radio" onclick="setViewMode('cards')">
                 <input type="radio" name="viewMode" value="cards" checked>
-                <span><i class="mdi mdi-view-module"></i> {{ t.view_cards }}</span>
+                <span><i class="lucide lucide-layout-grid"></i> {{ t.view_cards }}</span>
               </label>
               <label class="view-mode-radio" onclick="setViewMode('list')">
                 <input type="radio" name="viewMode" value="list">
-                <span><i class="mdi mdi-view-list"></i> {{ t.view_list }}</span>
+                <span><i class="lucide lucide-list"></i> {{ t.view_list }}</span>
               </label>
               <label class="view-mode-radio" onclick="setViewMode('grid')">
                 <input type="radio" name="viewMode" value="grid">
-                <span><i class="mdi mdi-view-grid"></i> {{ t.view_grid }}</span>
+                <span><i class="lucide lucide-grid-3x3"></i> {{ t.view_grid }}</span>
               </label>
               <label class="view-mode-radio" onclick="setViewMode('table')">
                 <input type="radio" name="viewMode" value="table">
-                <span><i class="mdi mdi-table"></i> {{ t.view_table }}</span>
+                <span><i class="lucide lucide-table"></i> {{ t.view_table }}</span>
               </label>
             </div>
           </div>
@@ -204,7 +204,7 @@
             <div class="settings-row-control">
               <div class="model-dd-wrap">
                 <input type="text" id="aiModelInput" class="ai-field" autocomplete="off">
-                <button type="button" class="model-dd-btn" id="aiModelDdBtn" onclick="toggleModelDd('aiModelInput', event)" style="display:none"><i class="mdi mdi-chevron-down"></i></button>
+                <button type="button" class="model-dd-btn" id="aiModelDdBtn" onclick="toggleModelDd('aiModelInput', event)" style="display:none"><i class="lucide lucide-chevron-down"></i></button>
               </div>
             </div>
           </div>
@@ -213,7 +213,7 @@
             <div class="settings-row-control">
               <div class="model-dd-wrap">
                 <input type="text" id="aiChatModelInput" class="ai-field" autocomplete="off">
-                <button type="button" class="model-dd-btn" id="aiChatModelDdBtn" onclick="toggleModelDd('aiChatModelInput', event)" style="display:none"><i class="mdi mdi-chevron-down"></i></button>
+                <button type="button" class="model-dd-btn" id="aiChatModelDdBtn" onclick="toggleModelDd('aiChatModelInput', event)" style="display:none"><i class="lucide lucide-chevron-down"></i></button>
               </div>
               <div class="data-row-hint">{{ t.settings_ai_chat_model_hint }}</div>
             </div>
@@ -244,7 +244,7 @@
           </div>
           <div class="settings-row-control">
             <button type="button" id="exportBackupBtn" class="btn-cancel data-action-btn" onclick="exportBackup()">
-              <i class="mdi mdi-download"></i> {{ t.btn_export_download }}
+              <i class="lucide lucide-download"></i> {{ t.btn_export_download }}
             </button>
           </div>
         </div>
@@ -257,7 +257,7 @@
           </div>
           <div class="settings-row-control">
             <label class="btn-cancel data-action-btn" style="cursor:pointer; margin:0;">
-              <i class="mdi mdi-upload"></i> <span>{{ t.btn_import_choose }}</span>
+              <i class="lucide lucide-upload"></i> <span>{{ t.btn_import_choose }}</span>
               <input type="file" id="importFileInput" accept=".zip,.csv" style="display:none;" onchange="handleImportFile(this)">
             </label>
           </div>
@@ -278,7 +278,7 @@
           <div class="settings-row-label">{{ t.about_github }}</div>
           <div class="settings-row-control">
             <a href="https://github.com/xenofex7/ha-wine-tracker" target="_blank" rel="noopener" class="settings-link">
-              <i class="mdi mdi-github"></i> xenofex7/ha-wine-tracker
+              <i class="lucide lucide-git-branch"></i> xenofex7/ha-wine-tracker
             </a>
           </div>
         </div>
@@ -286,7 +286,7 @@
           <div class="settings-row-label">{{ t.about_changelog }}</div>
           <div class="settings-row-control">
             <a href="https://github.com/xenofex7/ha-wine-tracker/blob/main/CHANGELOG.md" target="_blank" rel="noopener" class="settings-link">
-              <i class="mdi mdi-text-box-outline"></i> CHANGELOG.md
+              <i class="lucide lucide-file-text"></i> CHANGELOG.md
             </a>
           </div>
         </div>
@@ -294,7 +294,7 @@
           <div class="settings-row-label">{{ t.about_community }}</div>
           <div class="settings-row-control">
             <a href="https://community.home-assistant.io/t/wine-tracker-home-assistant-app-add-on/989021" target="_blank" rel="noopener" class="settings-link">
-              <i class="mdi mdi-forum-outline"></i> Home Assistant Community
+              <i class="lucide lucide-messages-square"></i> Home Assistant Community
             </a>
           </div>
         </div>
@@ -302,7 +302,7 @@
           <div class="settings-row-label">{{ t.about_license }}</div>
           <div class="settings-row-control">
             <a href="https://github.com/xenofex7/ha-wine-tracker/blob/main/LICENSE" target="_blank" rel="noopener" class="settings-link">
-              <i class="mdi mdi-scale-balance"></i> MIT
+              <i class="lucide lucide-scale"></i> MIT
             </a>
           </div>
         </div>
@@ -311,8 +311,8 @@
     </div>
     {% if auth_user %}
     <div class="settings-footer">
-      <span class="settings-footer-user"><i class="mdi mdi-account"></i> {{ auth_user }}</span>
-      <a href="{{ ingress }}/logout" class="settings-footer-logout"><i class="mdi mdi-logout"></i> {{ t.btn_logout }}</a>
+      <span class="settings-footer-user"><i class="lucide lucide-user"></i> {{ auth_user }}</span>
+      <a href="{{ ingress }}/logout" class="settings-footer-logout"><i class="lucide lucide-log-out"></i> {{ t.btn_logout }}</a>
     </div>
     {% endif %}
   </div>

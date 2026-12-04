@@ -189,7 +189,6 @@ input:focus-visible, select:focus-visible, textarea:focus-visible {
 body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
        background: var(--bg); color: var(--text); min-height: 100dvh;
        }
-.mdi { vertical-align: middle; }
 
 /* ── Header (shared) ──────────────────────────────────────────────────────── */
 header {
@@ -399,9 +398,9 @@ header {
     font-weight: 500;
     transition: color .2s;
   }
-  .tab-item .mdi { font-size: 1.25rem; }
+  .tab-item .lucide { font-size: 1.25rem; }
   .tab-item.active { color: var(--text); font-weight: 700; }
-  .tab-item.active .mdi { color: var(--accent); }
+  .tab-item.active .lucide { color: var(--accent); }
   .tab-item:not(.active):hover { color: var(--text); }
 
   /* Push content above tab bar */
@@ -470,7 +469,7 @@ header {
 }
 .card-img img { width: 100%; height: 100%; object-fit: cover; cursor: zoom-in; opacity: 0; transition: opacity .3s ease; }
 .card-img img.loaded { opacity: 1; }
-.card-img .mdi { font-size: 3rem; }
+.card-img .lucide { font-size: 3rem; }
 
 /* Shimmer / skeleton loading for card images */
 .card-img.shimmer {
@@ -532,8 +531,9 @@ header {
 .card-meta { font-size: .8rem; color: var(--muted); display: flex; gap: .5rem; flex-wrap: wrap; }
 .card-meta span { background: var(--bg); padding: .1rem .4rem; border-radius: 4px; }
 
-.stars { color: var(--gold); font-size: .85rem; margin-top: .35rem; letter-spacing: 1px; }
-.stars .mdi { font-size: .95rem; vertical-align: middle; }
+.stars { color: var(--gold); font-size: .85rem; margin-top: .35rem; }
+.stars .lucide { font-size: .95rem; }
+.stars .lucide + .lucide { margin-left: 1px; }
 .card-notes { font-size: .8rem; color: var(--muted); margin-top: .4rem;
               white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .card-extra { display: flex; flex-wrap: wrap; gap: .35rem; margin-top: .4rem; }
@@ -560,7 +560,7 @@ header {
   .card-actions button.danger:hover { background: color-mix(in srgb, var(--danger) 15%, transparent); color: var(--danger); }
 }
 .card-actions button + button { border-left: 1px solid var(--border); }
-.card-actions .mdi { font-size: 1rem; }
+.card-actions .lucide { font-size: 1rem; }
 
 /* Vivino link on cards */
 .card-vivino-link {
@@ -587,7 +587,7 @@ header {
 .view-mode-radio span {
   display: flex; align-items: center; gap: .35rem;
 }
-.view-mode-radio .mdi { font-size: 1rem; opacity: .7; }
+.view-mode-radio .lucide { font-size: 1rem; opacity: .7; }
 
 /* ── View Mode: List ──────────────────────────────────────────────────────── */
 .grid.view-list {
@@ -604,7 +604,7 @@ header {
   border-radius: 6px; margin: .5rem; margin-right: 0;
   font-size: 1.5rem;
 }
-.view-list .card-img .mdi { font-size: 1.25rem; }
+.view-list .card-img .lucide { font-size: 1.25rem; }
 .view-list .card-body {
   flex: 1; display: flex; flex-direction: column; justify-content: center;
   padding: .5rem .75rem .5rem 0; padding-right: 35%; min-width: 0;
@@ -637,7 +637,7 @@ header {
   gap: .25rem;
   max-width: 33%; min-width: 0;
 }
-.view-list .card-extra span:has(.mdi-fruit-grapes) { order: -1; }
+.view-list .card-extra span:has(.lucide-grape) { order: -1; }
 .view-list .card-extra span,
 .view-list .card-extra a {
   white-space: nowrap;
@@ -645,7 +645,7 @@ header {
 }
 .view-list .card-extra .price { display: none; }
 .view-list .card-extra .card-vivino-link { display: none; }
-.view-list .card-extra span:has(.mdi-map-marker) { display: none; }
+.view-list .card-extra span:has(.lucide-map-pin) { display: none; }
 .view-list .card-notes { display: none; }
 .view-list .stars { display: none; }
 .view-list .qty-badge {
@@ -683,7 +683,7 @@ header {
   position: absolute; top: 0; left: 0; width: 100%; height: 100%;
   object-fit: cover;
 }
-.view-grid .card-img .mdi {
+.view-grid .card-img .lucide {
   position: absolute; top: 50%; left: 50%;
   transform: translate(-50%, -50%); font-size: 2.5rem;
 }
@@ -748,7 +748,7 @@ header {
 @media (hover: hover) {
   .wine-table-sortable:hover { color: var(--text); }
 }
-.wine-table-sortable .mdi { font-size: .7rem; opacity: .5; margin-left: 2px; }
+.wine-table-sortable .lucide { font-size: .7rem; opacity: .5; margin-left: 2px; }
 .wine-table td {
   padding: .55rem .75rem; border-bottom: 1px solid var(--border);
   color: var(--text); white-space: nowrap;
@@ -808,7 +808,7 @@ header {
   .wine-table .col-price,
   .wine-table .col-region,
   .wine-table .col-year { display: none; }
-  .wine-table-type .mdi { display: none; }
+  .wine-table-type .lucide { display: none; }
 }
 
 /* ── Index: Empty State ────────────────────────────────────────────────────── */
@@ -816,7 +816,7 @@ header {
   text-align: center; padding: 4rem 2rem; color: var(--muted);
 }
 .empty-state div { font-size: 4rem; margin-bottom: 1rem; }
-.empty-state .mdi { font-size: 4rem; }
+.empty-state .lucide { font-size: 4rem; }
 .empty-state-logo { width: 96px; height: 96px; opacity: .5; }
 
 /* ── Index: FAB Button ─────────────────────────────────────────────────────── */
@@ -1053,10 +1053,6 @@ textarea { resize: vertical; min-height: 70px; font-family: inherit; }
   .btn-reload-trigger:hover { border-color: var(--accent); background: var(--surface); }
 }
 .btn-reload-trigger.loading { opacity: .7; cursor: wait; }
-.btn-reload-trigger .mdi-spin {
-  animation: mdi-spin 1s linear infinite;
-}
-@keyframes mdi-spin { to { transform: rotate(360deg); } }
 
 .reload-popover {
   position: absolute; bottom: calc(100% + .5rem); left: 0;
@@ -1074,7 +1070,7 @@ textarea { resize: vertical; min-height: 70px; font-family: inherit; }
 @media (hover: hover) {
   .reload-popover-option:hover { background: color-mix(in srgb, var(--accent) 10%, transparent); }
 }
-.reload-popover-option .mdi { font-size: 1.1rem; opacity: .8; }
+.reload-popover-option .lucide { font-size: 1.1rem; opacity: .8; }
 
 /* ── Vivino ID Popover ────────────────────────────────────────────────────── */
 .vivino-id-popover-wrap { position: relative; }
@@ -1119,7 +1115,7 @@ textarea { resize: vertical; min-height: 70px; font-family: inherit; }
 @media (hover: hover) {
   .source-option:hover { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 4%, transparent); }
 }
-.source-option .mdi { font-size: 1.6rem; color: var(--muted); flex-shrink: 0; }
+.source-option .lucide { font-size: 1.6rem; color: var(--muted); flex-shrink: 0; }
 .source-option .source-text { text-align: left; }
 .source-option .source-label { font-size: .95rem; font-weight: 600; margin-bottom: .25rem; }
 .source-option .source-desc { font-size: .8rem; color: var(--muted); }
@@ -1139,7 +1135,7 @@ textarea { resize: vertical; min-height: 70px; font-family: inherit; }
 .ai-upload-area input[type=file] {
   position: absolute; inset: 0; opacity: 0; cursor: pointer;
 }
-.ai-upload-area .mdi { font-size: 2.5rem; color: var(--muted); display: block; margin-bottom: .5rem; }
+.ai-upload-area .lucide { font-size: 2.5rem; color: var(--muted); display: block; margin: 0 auto .5rem; }
 .ai-upload-area span { font-size: .9rem; color: var(--muted); }
 .ai-preview-wrap { margin: 1.25rem auto; position: relative; display: inline-block; }
 .ai-preview-wrap img {
@@ -1242,12 +1238,12 @@ textarea { resize: vertical; min-height: 70px; font-family: inherit; }
   margin-bottom: -1px; white-space: nowrap;
   transition: color .2s, border-color .2s;
 }
-.settings-tab .mdi { font-size: 1rem; }
+.settings-tab .lucide { font-size: 1rem; }
 @media (hover: hover) {
   .settings-tab:hover { color: var(--text); }
 }
 .settings-tab.active { color: var(--text); border-bottom-color: var(--accent); }
-.settings-tab.active .mdi { color: var(--accent); }
+.settings-tab.active .lucide { color: var(--accent); }
 .settings-section[data-settings-tab] > .settings-section-title { display: none; }
 .settings-section { display: flex; flex-direction: column; gap: 1rem; flex-shrink: 0; }
 .settings-section-title {
@@ -1389,7 +1385,7 @@ html[data-theme="homeassistant"]:not(.light) .toggle-slider { background: #76767
 .toggle-switch input:checked + .toggle-slider { background: var(--accent); }
 .toggle-switch input:checked + .toggle-slider:before { transform: translateX(20px); background: var(--on-accent); }
 .theme-seg-btn.active + .theme-seg-btn { border-left-color: var(--accent); }
-.theme-seg-btn .mdi { font-size: 1rem; }
+.theme-seg-btn .lucide { font-size: 1rem; }
 
 /* ── Wine Modal: narrow by default, wide only when form is shown ───────────── */
 #wineModal .modal { max-width: 640px; transition: max-width .25s ease; }
@@ -1492,7 +1488,7 @@ html[data-theme="homeassistant"]:not(.light) .toggle-slider { background: #76767
 .view-stars {
   margin-bottom: .75rem;
 }
-.view-stars .mdi { color: var(--gold); font-size: 1.1rem; }
+.view-stars .lucide { color: var(--gold); font-size: 1.1rem; }
 
 .view-details {
   display: flex; flex-direction: column; gap: .5rem;
@@ -1505,7 +1501,7 @@ html[data-theme="homeassistant"]:not(.light) .toggle-slider { background: #76767
   display: flex; align-items: center; gap: .5rem;
   font-size: .9rem;
 }
-.view-row .mdi {
+.view-row .lucide {
   color: var(--muted); font-size: 1rem; width: 1.25rem; text-align: center;
   flex-shrink: 0;
 }
@@ -1550,9 +1546,9 @@ html[data-theme="homeassistant"]:not(.light) .toggle-slider { background: #76767
   align-items: center;
   gap: .4rem;
 }
-.maturity-section h4 .mdi,
-.taste-section h4 .mdi,
-.food-section h4 .mdi {
+.maturity-section h4 .lucide,
+.taste-section h4 .lucide,
+.food-section h4 .lucide {
   color: var(--muted);
   font-size: 1rem;
 }
@@ -1670,7 +1666,7 @@ html[data-theme="homeassistant"]:not(.light) .toggle-slider { background: #76767
   text-align: center;
 }
 .highlight-card .emoji { font-size: 2rem; margin-bottom: .4rem; }
-.highlight-card .emoji .mdi { font-size: 2rem; }
+.highlight-card .emoji .lucide { font-size: 2rem; }
 .highlight-card .big-number {
   font-size: 2rem; font-weight: 800; color: var(--gold);
   line-height: 1.1;
@@ -1696,8 +1692,8 @@ html[data-theme="homeassistant"]:not(.light) .toggle-slider { background: #76767
   display: flex; align-items: center; gap: .5rem;
   color: var(--text);
 }
-.stat-card h2 .mdi,
-.map-card h2 .mdi { font-size: 1.1rem; }
+.stat-card h2 .lucide,
+.map-card h2 .lucide { font-size: 1.1rem; }
 .stat-card .stat-body { padding: 1rem; }
 
 /* ── Stats: Donut Chart ────────────────────────────────────────────────────── */
@@ -1887,7 +1883,7 @@ html[data-theme="homeassistant"]:not(.light) .toggle-slider { background: #76767
   font-size: .75rem; font-weight: 800; color: var(--accent);
   width: 20px; text-align: center; flex-shrink: 0;
 }
-.wine-list-item .rank .mdi { font-size: 1rem; }
+.wine-list-item .rank .lucide { font-size: 1rem; }
 .wine-list-item .wine-info { flex: 1; min-width: 0; }
 .wine-list-item .wine-name {
   font-size: .85rem; font-weight: 600;
@@ -1900,7 +1896,7 @@ html[data-theme="homeassistant"]:not(.light) .toggle-slider { background: #76767
   font-size: .75rem; color: var(--muted);
 }
 .wine-list-item .stars { color: var(--gold); font-size: .85rem; flex-shrink: 0; }
-.wine-list-item .stars .mdi { font-size: .95rem; }
+.wine-list-item .stars .lucide { font-size: .95rem; }
 .wine-list-item .wine-price { color: var(--gold); font-size: .85rem; font-weight: 700; flex-shrink: 0; }
 a.wine-list-link { text-decoration: none; color: inherit; transition: background .15s; }
 @media (hover: hover) {
@@ -2040,7 +2036,7 @@ body.no-scroll { overflow: hidden; }
   font-weight: 600;
   font-size: .95rem;
 }
-.chat-header .mdi { margin-right: .4rem; }
+.chat-header .lucide { margin-right: .4rem; }
 .chat-close {
   background: none;
   border: none;
@@ -2308,14 +2304,14 @@ body.embedded .chat-fullpage { bottom: calc(56px + var(--kb-inset)); }
   color: var(--success); font-size: .85rem; font-weight: 600;
 }
 .chat-wine-added a { color: var(--success); text-decoration: underline; }
-.chat-wine-added .mdi { font-size: 1.1rem; }
+.chat-wine-added .lucide { font-size: 1.1rem; }
 .chat-wine-deleted {
   display: flex; align-items: center; gap: .4rem;
   padding: .5rem .75rem; border-radius: 8px;
   background: color-mix(in srgb, var(--danger) 15%, transparent);
   color: var(--danger); font-size: .85rem; font-weight: 600;
 }
-.chat-wine-deleted .mdi { font-size: 1.1rem; }
+.chat-wine-deleted .lucide { font-size: 1.1rem; }
 
 /* ── Chat Header Buttons ─────────────────────────────────────────────────────── */
 .chat-header-btn {
@@ -2681,14 +2677,12 @@ body.embedded .chat-fullpage { bottom: calc(56px + var(--kb-inset)); }
   user-select: none;
 }
 .adv-filter-group-summary::-webkit-details-marker { display: none; }
-.adv-filter-group-summary::after {
-  content: '\F0140'; /* mdi-chevron-down */
-  font-family: 'Material Design Icons';
+.adv-filter-group-chevron {
   margin-left: auto;
   transition: transform .2s ease;
   color: var(--muted);
 }
-.adv-filter-group[open] > .adv-filter-group-summary::after { transform: rotate(180deg); }
+.adv-filter-group[open] > .adv-filter-group-summary .adv-filter-group-chevron { transform: rotate(180deg); }
 .adv-filter-group-icon { color: var(--accent); font-size: 1.1rem; }
 .adv-filter-group-label { flex: 1; }
 .adv-filter-group-badge {
@@ -2959,7 +2953,7 @@ html.light .adv-cond-input[type="time"]::-webkit-calendar-picker-indicator {
   text-align: center; padding: 3rem 1rem;
   color: var(--muted);
 }
-.timeline-empty i { font-size: 3rem; display: block; margin-bottom: .75rem; opacity: .5; }
+.timeline-empty i { font-size: 3rem; display: block; margin: 0 auto .75rem; opacity: .5; }
 .timeline-day-header {
   padding: .25rem 0;
   font-weight: 400;

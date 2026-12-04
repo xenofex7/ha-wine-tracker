@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <link rel="icon" href="{{ url_for('static', filename='favicon.ico') }}" type="image/x-icon">
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@mdi/font@7/css/materialdesignicons.min.css">
+<link rel="stylesheet" href="{{ ingress }}/static/lucide.css">
 <link rel="stylesheet" href="{{ ingress }}/static/style.css">
 <script>
 (function(){var p={{ user_prefs | tojson }};var any=false;for(var k in p){any=true;try{localStorage.setItem(k,p[k])}catch(e){}}window._serverPrefsEmpty=!any;var n=localStorage.getItem('wine-theme-name')||'noir';if(n&&n!=='classic')document.documentElement.setAttribute('data-theme',n);var s=localStorage.getItem('wine-theme')||'system';var e=s==='system'?(window.matchMedia('(prefers-color-scheme:light)').matches?'light':'dark'):s;if(e==='light')document.documentElement.classList.add('light');})();
@@ -21,7 +21,7 @@
     <a class="nav-link" href="{{ ingress }}/timeline">{{ t.timeline }}</a>
     <a class="nav-link active" href="{{ ingress }}/stats">{{ t.stats_title }}</a>
   </nav>
-  <button class="nav-hamburger" onclick="toggleNavMenu(event)" aria-label="Menu"><i class="mdi mdi-menu"></i></button>
+  <button class="nav-hamburger" onclick="toggleNavMenu(event)" aria-label="Menu"><i class="lucide lucide-menu"></i></button>
   <div class="nav-menu" id="navMenu">
     <a href="{{ ingress }}/" class="nav-menu-item">{{ t.nav_cellar }}</a>
     {% if ai_enabled %}<a href="#" class="nav-menu-item" onclick="event.preventDefault();toggleNavMenu();toggleChatPanel()">{{ t.chat_title }}</a>{% endif %}
@@ -29,7 +29,7 @@
     <a href="{{ ingress }}/stats" class="nav-menu-item active">{{ t.stats_title }}</a>
   </div>
   <div class="header-spacer"></div>
-  <button class="theme-toggle" onclick="openModal('settingsModal')" title="{{ t.settings_title }}"><i class="mdi mdi-cog"></i></button>
+  <button class="theme-toggle" onclick="openModal('settingsModal')" title="{{ t.settings_title }}"><i class="lucide lucide-settings"></i></button>
 </header>
 
 <div class="content">
@@ -39,7 +39,7 @@
 
 {% if total_wines == 0 %}
   <div class="empty-state">
-    <div><i class="mdi mdi-chart-box"></i></div>
+    <div><i class="lucide lucide-chart-no-axes-column"></i></div>
     <p>{{ t.stat_no_data }}<br>{{ t.stat_add_wines_first }}</p>
   </div>
 {% else %}
@@ -47,20 +47,20 @@
 <!-- ═══════ HIGHLIGHT CARDS ═══════ -->
 <div class="highlights">
   <div class="highlight-card">
-    <div class="emoji"><i class="mdi mdi-bottle-wine"></i></div>
+    <div class="emoji"><i class="lucide lucide-bottle-wine"></i></div>
     <div class="big-number">{{ total_bottles }}</div>
     <div class="label">{{ t.stat_bottle if total_bottles == 1 else t.stat_bottles }} {{ t.stat_bottles_total }}</div>
   </div>
 
   <div class="highlight-card">
-    <div class="emoji"><i class="mdi mdi-package-variant"></i></div>
+    <div class="emoji"><i class="lucide lucide-package"></i></div>
     <div class="big-number">{{ total_wines }}</div>
     <div class="label">{{ t.stat_wine_singular if total_wines == 1 else t.stat_different_wines }}</div>
   </div>
 
   {% if total_liters > 0 %}
   <div class="highlight-card">
-    <div class="emoji"><i class="mdi mdi-cup-water"></i></div>
+    <div class="emoji"><i class="lucide lucide-glass-water"></i></div>
     <div class="big-number">{{ "%.1f"|format(total_liters) }}</div>
     <div class="label">{{ t.stat_total_liters }}</div>
   </div>
@@ -68,7 +68,7 @@
 
   {% if value and value['total_value'] %}
   <div class="highlight-card">
-    <div class="emoji"><i class="mdi mdi-cash-multiple"></i></div>
+    <div class="emoji"><i class="lucide lucide-coins"></i></div>
     <div class="big-number">{{ "%.0f"|format(value['total_value']) }}</div>
     <div class="label">{{ currency }} {{ t.stat_total_value }}</div>
   </div>
@@ -76,7 +76,7 @@
 
   {% if avg_age is not none and avg_age %}
   <div class="highlight-card">
-    <div class="emoji"><i class="mdi mdi-timer-sand"></i></div>
+    <div class="emoji"><i class="lucide lucide-hourglass"></i></div>
     <div class="big-number">~{{ "%.0f"|format(avg_age) }}</div>
     <div class="label">{{ t.stat_avg_age_years }}</div>
   </div>
@@ -87,7 +87,7 @@
 <!-- ═══════ ORIGIN MAP ═══════ -->
 {% if map_points %}
 <div class="map-card">
-  <h2><i class="mdi mdi-earth"></i> {{ t.stat_wine_origin }}</h2>
+  <h2><i class="lucide lucide-earth"></i> {{ t.stat_wine_origin }}</h2>
   <div class="globe-wrap">
     <canvas id="globeCanvas"></canvas>
     <div class="globe-legend">
@@ -109,7 +109,7 @@
   {% if by_type %}
   {% set type_total = by_type|sum(attribute='qty') %}
   <div class="stat-card donut-card">
-    <h2><i class="mdi mdi-glass-wine"></i> {{ t.stat_bottles_by_type }}</h2>
+    <h2><i class="lucide lucide-wine"></i> {{ t.stat_bottles_by_type }}</h2>
     <div class="stat-body">
       <div class="donut-wrap">
         <div class="donut-svg-wrap">
@@ -158,7 +158,7 @@
 
   {% if top_regions %}
   <div class="stat-card">
-    <h2><i class="mdi mdi-earth"></i> {{ t.stat_top_regions }}</h2>
+    <h2><i class="lucide lucide-earth"></i> {{ t.stat_top_regions }}</h2>
     <div class="stat-body">
       <div class="bar-list">
         {% set region_total = top_regions|sum(attribute='qty') or 1 %}
@@ -190,7 +190,7 @@
 } %}
 <div class="stat-grid">
   <div class="stat-card dw-chart-card">
-    <h2><i class="mdi mdi-calendar-range"></i> {{ t.stat_drink_windows }}</h2>
+    <h2><i class="lucide lucide-calendar-range"></i> {{ t.stat_drink_windows }}</h2>
     <div class="stat-body">
       <p class="stat-subtitle">{{ t.stat_dw_subtitle }}</p>
       {% set ns = namespace(max_total=0) %}
@@ -247,7 +247,7 @@
 
   {% if best_rated %}
   <div class="stat-card">
-    <h2><i class="mdi mdi-star"></i> {{ t.stat_best_rated }}</h2>
+    <h2><i class="lucide lucide-star-filled"></i> {{ t.stat_best_rated }}</h2>
     <div class="stat-body">
       <div class="wine-list">
         {% for w in best_rated %}
@@ -260,7 +260,7 @@
               {% if w['year'] %}{{ w['year'] }}{% endif %}
             </div>
           </div>
-          <div class="stars">{% for i in range(w['rating']) %}<i class="mdi mdi-star"></i>{% endfor %}{% for i in range(5 - w['rating']) %}<i class="mdi mdi-star-outline"></i>{% endfor %}</div>
+          <div class="stars">{% for i in range(w['rating']) %}<i class="lucide lucide-star-filled"></i>{% endfor %}{% for i in range(5 - w['rating']) %}<i class="lucide lucide-star"></i>{% endfor %}</div>
         </a>
         {% endfor %}
       </div>
@@ -270,13 +270,13 @@
 
   {% if most_expensive or cheapest %}
   <div class="stat-card">
-    <h2><i class="mdi mdi-cash"></i> {{ t.stat_price_overview }}</h2>
+    <h2><i class="lucide lucide-banknote"></i> {{ t.stat_price_overview }}</h2>
     <div class="stat-body">
       <div class="wine-list">
         {% if most_expensive %}
         <a href="#" onclick="openWineById({{ most_expensive['id'] }}); return false;" class="wine-list-item wine-list-link">
           {% if most_expensive['type'] %}<span class="type-corner type-{{ most_expensive['type']|lower|replace('é','e')|replace('ö','oe') }}"></span>{% endif %}
-          <div class="rank"><i class="mdi mdi-trending-up"></i></div>
+          <div class="rank"><i class="lucide lucide-trending-up"></i></div>
           <div class="wine-info">
             <div class="wine-name">{{ most_expensive['name'] }}</div>
             <div class="wine-detail">{{ t.stat_most_expensive }}{% if most_expensive['year'] %} · {{ most_expensive['year'] }}{% endif %}</div>
@@ -287,7 +287,7 @@
         {% if cheapest %}
         <a href="#" onclick="openWineById({{ cheapest['id'] }}); return false;" class="wine-list-item wine-list-link">
           {% if cheapest['type'] %}<span class="type-corner type-{{ cheapest['type']|lower|replace('é','e')|replace('ö','oe') }}"></span>{% endif %}
-          <div class="rank"><i class="mdi mdi-trending-down"></i></div>
+          <div class="rank"><i class="lucide lucide-trending-down"></i></div>
           <div class="wine-info">
             <div class="wine-name">{{ cheapest['name'] }}</div>
             <div class="wine-detail">{{ t.stat_cheapest }}{% if cheapest['year'] %} · {{ cheapest['year'] }}{% endif %}</div>
@@ -317,7 +317,7 @@
 {% if recent %}
 <div class="stat-grid">
   <div class="stat-card">
-    <h2><i class="mdi mdi-clock-outline"></i> {{ t.stat_recently_added }}</h2>
+    <h2><i class="lucide lucide-clock"></i> {{ t.stat_recently_added }}</h2>
     <div class="stat-body">
       <div class="wine-list">
         {% for w in recent %}
@@ -351,7 +351,7 @@
 {% set y_range = [y_max - y_min, 1]|max %}
 <div class="stat-grid">
   <div class="stat-card stock-chart-card">
-    <h2><i class="mdi mdi-chart-timeline-variant-shimmer"></i> {{ t.stat_stock_title }}</h2>
+    <h2><i class="lucide lucide-chart-line"></i> {{ t.stat_stock_title }}</h2>
     <div class="stat-body">
       <p class="stat-subtitle">{{ t.stat_stock_subtitle }}</p>
       <div class="stock-chart-wrap">
@@ -777,18 +777,18 @@ initGlobe();
 
 <nav class="bottom-tab-bar">
   <a class="tab-item" href="{{ ingress }}/">
-    <i class="mdi mdi-bottle-wine"></i><span>{{ t.nav_cellar }}</span>
+    <i class="lucide lucide-bottle-wine"></i><span>{{ t.nav_cellar }}</span>
   </a>
   {% if ai_enabled %}
   <a class="tab-item" href="{{ ingress }}/chat">
-    <i class="mdi mdi-chat"></i><span>{{ t.chat_title }}</span>
+    <i class="lucide lucide-message-circle"></i><span>{{ t.chat_title }}</span>
   </a>
   {% endif %}
   <a class="tab-item" href="{{ ingress }}/timeline">
-    <i class="mdi mdi-timeline-text-outline"></i><span>{{ t.timeline }}</span>
+    <i class="lucide lucide-timeline"></i><span>{{ t.timeline }}</span>
   </a>
   <a class="tab-item active" href="{{ ingress }}/stats">
-    <i class="mdi mdi-chart-bar"></i><span>{{ t.stats_title }}</span>
+    <i class="lucide lucide-chart-column"></i><span>{{ t.stats_title }}</span>
   </a>
 </nav>
 
