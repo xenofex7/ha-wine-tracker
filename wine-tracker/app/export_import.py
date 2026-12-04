@@ -554,6 +554,7 @@ def apply_import(parsed: dict, matches: list[dict], db, upload_dir: str,
         wine_name = entry.get("wine_name")
         action = entry.get("action") or "added"
         timestamp = entry.get("timestamp") or datetime.now().isoformat()
+        quantity = _coerce_int(entry.get("quantity"))
         if new_id is None:
             if not wine_name or (wine_name, action, timestamp) in known_deleted_entries:
                 continue
@@ -565,7 +566,7 @@ def apply_import(parsed: dict, matches: list[dict], db, upload_dir: str,
             continue
         db.execute(
             "INSERT INTO timeline (wine_id, action, quantity, timestamp, wine_name) VALUES (?,?,?,?,?)",
-            (new_id, action, _coerce_int(entry.get("quantity")) or 1, timestamp, wine_name),
+            (new_id, action, 1 if quantity is None else quantity, timestamp, wine_name),
         )
 
     db.commit()

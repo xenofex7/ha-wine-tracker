@@ -572,6 +572,24 @@ class TestImportRoutes:
         rows = db.execute("SELECT action, quantity FROM timeline").fetchall()
         assert [tuple(r) for r in rows] == [("added", 3)]
 
+    def test_import_keeps_zero_quantity_of_timeline_entry(self, client, db, sample_wine):
+        """Deleting an empty wine logs 'removed 0', which must survive a roundtrip."""
+        wine_id = sample_wine["wine"]["id"]
+        client.post(
+            f"/edit/{wine_id}",
+            data={"name": "Château Test", "quantity": "0"},
+            headers=AJAX,
+        )
+        client.post(f"/delete/{wine_id}", headers=AJAX)
+        zip_bytes = client.get("/export").data
+
+        db.execute("DELETE FROM timeline")
+        db.commit()
+        self._import(client, zip_bytes)
+
+        removed = db.execute("SELECT quantity FROM timeline WHERE action='removed'").fetchone()
+        assert removed["quantity"] == 0
+
     def test_import_restores_timeline_of_deleted_wine(self, client, db, sample_wine):
         """Entries of a deleted wine come back with its name, apart from imported wines."""
         client.post(f"/delete/{sample_wine['wine']['id']}", headers=AJAX)
