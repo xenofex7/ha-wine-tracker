@@ -631,7 +631,7 @@ class TestCallAiDispatch:
         assert out == "reply"
         assert MockOpenAI.call_args.kwargs["base_url"] == "https://openrouter.ai/api/v1"
         kwargs = client.chat.completions.create.call_args.kwargs
-        assert kwargs["max_completion_tokens"] == 2048
+        assert kwargs["max_completion_tokens"] == wine_app._AI_MAX_OUTPUT_TOKENS
         assert kwargs["model"] == "anthropic/claude-opus-4.8"
         assert kwargs["messages"][0] == {"role": "system", "content": "sys"}
 
@@ -644,7 +644,7 @@ class TestCallAiDispatch:
                 {"minimax_api_key": "k"},
             )
         kwargs = client.chat.completions.create.call_args.kwargs
-        assert kwargs["max_tokens"] == 2048
+        assert kwargs["max_tokens"] == wine_app._AI_MAX_OUTPUT_TOKENS
         assert kwargs["messages"] == [{"role": "user", "content": "hi"}]
 
     def test_openai_compatible_base_url_from_opts_and_key_fallback(self):
@@ -666,7 +666,7 @@ class TestCallAiDispatch:
         with patch("openai.OpenAI", return_value=client):
             wine_app._call_ai_single("openai", "QUJD", "image/png", "analyze", {"openai_api_key": "k"})
         kwargs = client.chat.completions.create.call_args.kwargs
-        assert kwargs["max_completion_tokens"] == 1024
+        assert kwargs["max_completion_tokens"] == wine_app._AI_MAX_OUTPUT_TOKENS
         content = kwargs["messages"][0]["content"]
         assert content[0]["image_url"]["url"] == "data:image/png;base64,QUJD"
         assert content[1] == {"type": "text", "text": "analyze"}
@@ -674,7 +674,7 @@ class TestCallAiDispatch:
     def test_anthropic_system_prompt_and_image(self):
         from unittest.mock import MagicMock, patch
         client = MagicMock()
-        client.messages.create.return_value.content = [MagicMock(text="reply")]
+        client.messages.create.return_value.content = [MagicMock(type="text", text="reply")]
         with patch("anthropic.Anthropic", return_value=client):
             out = wine_app._call_ai(
                 "anthropic", [{"role": "user", "content": "hi"}], "sys",
@@ -683,19 +683,32 @@ class TestCallAiDispatch:
         assert out == "reply"
         kwargs = client.messages.create.call_args.kwargs
         assert kwargs["system"] == "sys"
-        assert kwargs["max_tokens"] == 2048
+        assert kwargs["max_tokens"] == wine_app._AI_MAX_OUTPUT_TOKENS
         content = kwargs["messages"][0]["content"]
         assert content[0]["source"]["data"] == "QUJD"
 
     def test_anthropic_single_shot_has_no_system(self):
         from unittest.mock import MagicMock, patch
         client = MagicMock()
-        client.messages.create.return_value.content = [MagicMock(text="reply")]
+        client.messages.create.return_value.content = [MagicMock(type="text", text="reply")]
         with patch("anthropic.Anthropic", return_value=client):
             wine_app._call_ai_single("anthropic", None, "image/jpeg", "analyze", {"anthropic_api_key": "k"})
         kwargs = client.messages.create.call_args.kwargs
         assert "system" not in kwargs
-        assert kwargs["max_tokens"] == 1024
+        assert kwargs["max_tokens"] == wine_app._AI_MAX_OUTPUT_TOKENS
+
+    def test_anthropic_skips_thinking_blocks(self):
+        """Models that think by default return a thinking block before the text."""
+        from types import SimpleNamespace
+        from unittest.mock import MagicMock, patch
+        client = MagicMock()
+        client.messages.create.return_value.content = [
+            SimpleNamespace(type="thinking", thinking=""),
+            SimpleNamespace(type="text", text='{"name": "Barolo"}'),
+        ]
+        with patch("anthropic.Anthropic", return_value=client):
+            out = wine_app._call_ai_single("anthropic", None, "image/jpeg", "analyze", {"anthropic_api_key": "k"})
+        assert out == '{"name": "Barolo"}'
 
     def test_ollama_payload_and_image(self):
         from unittest.mock import MagicMock, patch

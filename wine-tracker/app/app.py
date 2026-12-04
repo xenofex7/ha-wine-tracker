@@ -1633,8 +1633,10 @@ _AI_OPENAI_COMPAT = {
 
 _AI_PROVIDERS = {"anthropic", "ollama", *_AI_OPENAI_COMPAT}
 
+_AI_MAX_OUTPUT_TOKENS = 4096
 
-def _call_ai_anthropic(messages, system_prompt, opts, image_b64, media_type, max_tokens):
+
+def _call_ai_anthropic(messages, system_prompt, opts, image_b64, media_type):
     """Call the Anthropic API with chat-shaped messages and an optional image."""
     import anthropic
     api_key = opts.get("anthropic_api_key", "").strip()
@@ -1646,11 +1648,11 @@ def _call_ai_anthropic(messages, system_prompt, opts, image_b64, media_type, max
             {"type": "image", "source": {"type": "base64", "media_type": media_type, "data": image_b64}},
             {"type": "text", "text": last["content"]},
         ]}]
-    kwargs = {"model": model, "max_tokens": max_tokens, "messages": messages}
+    kwargs = {"model": model, "max_tokens": _AI_MAX_OUTPUT_TOKENS, "messages": messages}
     if system_prompt:
         kwargs["system"] = system_prompt
     message = client.messages.create(**kwargs)
-    return message.content[0].text
+    return "".join(block.text for block in message.content if block.type == "text")
 
 
 def _call_ai_ollama(messages, system_prompt, opts, image_b64, media_type):
@@ -1672,7 +1674,7 @@ def _call_ai_ollama(messages, system_prompt, opts, image_b64, media_type):
     return response.json()["message"]["content"]
 
 
-def _call_ai_openai_compat(provider, messages, system_prompt, opts, image_b64, media_type, max_tokens):
+def _call_ai_openai_compat(provider, messages, system_prompt, opts, image_b64, media_type):
     """Call an OpenAI-compatible API, parameterized by _AI_OPENAI_COMPAT."""
     from openai import OpenAI
     cfg = _AI_OPENAI_COMPAT[provider]
@@ -1694,32 +1696,32 @@ def _call_ai_openai_compat(provider, messages, system_prompt, opts, image_b64, m
     response = client.chat.completions.create(
         model=model,
         messages=messages,
-        **{cfg["token_kwarg"]: max_tokens},
+        **{cfg["token_kwarg"]: _AI_MAX_OUTPUT_TOKENS},
     )
     return response.choices[0].message.content
 
 
-def _call_ai(provider, messages, system_prompt, opts, image_b64=None, media_type=None, max_tokens=2048):
+def _call_ai(provider, messages, system_prompt, opts, image_b64=None, media_type=None):
     """Dispatch a chat-shaped request to the configured AI provider."""
     if provider == "anthropic":
-        return _call_ai_anthropic(messages, system_prompt, opts, image_b64, media_type, max_tokens)
+        return _call_ai_anthropic(messages, system_prompt, opts, image_b64, media_type)
     if provider == "ollama":
         return _call_ai_ollama(messages, system_prompt, opts, image_b64, media_type)
     if provider in _AI_OPENAI_COMPAT:
-        return _call_ai_openai_compat(provider, messages, system_prompt, opts, image_b64, media_type, max_tokens)
+        return _call_ai_openai_compat(provider, messages, system_prompt, opts, image_b64, media_type)
     raise ValueError(f"Unknown AI provider: {provider}")
 
 
 def _call_ai_single(provider, image_b64, media_type, prompt, opts):
     """One-shot analysis: a single user message, no system prompt."""
     return _call_ai(provider, [{"role": "user", "content": prompt}], None, opts,
-                    image_b64=image_b64, media_type=media_type, max_tokens=1024)
+                    image_b64=image_b64, media_type=media_type)
 
 
 def _call_chat(provider, messages, system_prompt, opts, image_b64=None, media_type=None):
     """Multi-turn chat with a system prompt."""
     return _call_ai(provider, messages, system_prompt, opts,
-                    image_b64=image_b64, media_type=media_type, max_tokens=2048)
+                    image_b64=image_b64, media_type=media_type)
 
 
 def _build_wine_cellar_context():
