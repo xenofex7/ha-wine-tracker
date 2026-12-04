@@ -744,8 +744,12 @@ function _schedulePrefSync() {
 // ── Shared toast (pages without their own qtyUndoToast host) ─────────────────
 var _appToastTimer = null;
 function appToast(message, kind) {
-  if (kind === 'error' && typeof showErrorToast === 'function' && document.getElementById('qtyUndoToast')) { showErrorToast(message); return; }
   var el = document.getElementById('appToast');
+  if (kind === 'error' && typeof showErrorToast === 'function' && document.getElementById('qtyUndoToast')) {
+    if (el) el.style.display = 'none';
+    showErrorToast(message);
+    return;
+  }
   if (!el) {
     el = document.createElement('div');
     el.id = 'appToast';

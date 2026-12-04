@@ -268,6 +268,146 @@ class TestReanalyzeWine:
         assert data.get("ok") is False or resp.status_code >= 400
 
 
+# ── POST /api/enrich-wine/<id> (AI fields for wines saved without them) ──────
+
+class TestEnrichWine:
+    AI_OPTS = {
+        "currency": "CHF", "language": "de",
+        "ai_provider": "anthropic", "anthropic_api_key": "sk-test",
+        "anthropic_model": "claude-sonnet-5",
+    }
+    AI_JSON = json.dumps({
+        "name": "Other Name", "vintage": 1999, "wine_type": "Weisswein",
+        "region": "Elsewhere", "grape": "Syrah", "price": 99,
+        "notes": "AI tasting note",
+        "drink_from": 2024, "drink_until": 2031,
+        "maturity_data": {"youth": [2021, 2023], "maturity": [2023, 2026],
+                          "peak": [2026, 2029], "decline": [2029, 2032]},
+        "taste_profile": {"body": 4, "tannin": 3, "acidity": 3, "sweetness": 1},
+        "food_pairings": ["Asado", "Hartkäse"],
+    })
+
+    def _add_vivino_style_wine(self, client, **overrides):
+        form = {"name": "Malbec Clasico", "year": "2021", "type": "Rotwein",
+                "region": "Mendoza, Argentina", "grape": "Malbec",
+                "quantity": "1", "vivino_id": "1157077", "alcohol_pct": "13.7"}
+        form.update(overrides)
+        return client.post("/add", data=form, headers=AJAX).get_json()["wine"]["id"]
+
+    @patch("app._call_ai_single")
+    @patch("app.load_options")
+    def test_fills_empty_ai_fields_and_returns_the_wine(self, mock_opts, mock_single, client):
+        mock_opts.return_value = self.AI_OPTS
+        mock_single.return_value = self.AI_JSON
+        wine_id = self._add_vivino_style_wine(client)
+
+        resp = client.post(f"/api/enrich-wine/{wine_id}")
+
+        assert resp.status_code == 200
+        wine = resp.get_json()["wine"]
+        assert wine["taste_profile"]["body"] == 4
+        assert wine["food_pairings"] == ["Asado", "Hartkäse"]
+        assert wine["maturity_data"]["peak"] == [2026, 2029]
+        assert (wine["drink_from"], wine["drink_until"]) == (2024, 2031)
+        assert wine["notes"] == "AI tasting note"
+        stored = client.get(f"/api/wine/{wine_id}").get_json()["wine"]
+        assert stored["taste_profile"]["body"] == 4
+
+    @patch("app._call_ai_single")
+    @patch("app.load_options")
+    def test_sends_the_stored_wine_as_context(self, mock_opts, mock_single, client):
+        mock_opts.return_value = self.AI_OPTS
+        mock_single.return_value = self.AI_JSON
+        wine_id = self._add_vivino_style_wine(client)
+
+        client.post(f"/api/enrich-wine/{wine_id}")
+
+        prompt = mock_single.call_args.args[3]
+        for known in ("Malbec Clasico", "2021", "Rotwein", "Mendoza, Argentina", "Malbec"):
+            assert known in prompt
+
+    @patch("app._call_ai_single")
+    @patch("app.load_options")
+    def test_keeps_values_the_user_already_entered(self, mock_opts, mock_single, client):
+        mock_opts.return_value = self.AI_OPTS
+        mock_single.return_value = self.AI_JSON
+        wine_id = self._add_vivino_style_wine(
+            client, notes="My own note", drink_from="2022", drink_until="2027", price="18.50")
+
+        wine = client.post(f"/api/enrich-wine/{wine_id}").get_json()["wine"]
+
+        assert wine["notes"] == "My own note"
+        assert (wine["drink_from"], wine["drink_until"]) == (2022, 2027)
+        assert (wine["name"], wine["year"], wine["type"]) == ("Malbec Clasico", 2021, "Rotwein")
+        assert (wine["region"], wine["grape"], wine["price"]) == ("Mendoza, Argentina", "Malbec", 18.5)
+        assert wine["taste_profile"]["body"] == 4
+
+    @patch("app._call_ai_single")
+    def test_without_ai_provider_returns_400_and_calls_nothing(self, mock_single, client):
+        wine_id = self._add_vivino_style_wine(client)
+
+        resp = client.post(f"/api/enrich-wine/{wine_id}")
+
+        assert resp.status_code == 400
+        assert resp.get_json() == {"ok": False, "error": "no_api_key"}
+        assert not mock_single.called
+
+    @patch("app._call_ai_single")
+    @patch("app.load_options")
+    def test_provider_failure_returns_500_and_leaves_the_wine_untouched(
+            self, mock_opts, mock_single, client):
+        mock_opts.return_value = self.AI_OPTS
+        mock_single.side_effect = RuntimeError("404 Not Found")
+        wine_id = self._add_vivino_style_wine(client)
+
+        resp = client.post(f"/api/enrich-wine/{wine_id}")
+
+        assert resp.status_code == 500
+        assert resp.get_json()["error"] == "api_error"
+        wine = client.get(f"/api/wine/{wine_id}").get_json()["wine"]
+        assert wine["taste_profile"] is None and wine["notes"] == ""
+
+    @patch("app._call_ai_single")
+    @patch("app.load_options")
+    def test_unparseable_ai_answer_returns_parse_error(self, mock_opts, mock_single, client):
+        mock_opts.return_value = self.AI_OPTS
+        mock_single.return_value = "Sorry, I cannot help with that."
+        wine_id = self._add_vivino_style_wine(client)
+
+        resp = client.post(f"/api/enrich-wine/{wine_id}")
+
+        assert resp.status_code == 500
+        assert resp.get_json()["error"] == "parse_error"
+
+    @patch("app._call_ai_single")
+    @patch("app.load_options")
+    def test_unknown_wine_returns_404(self, mock_opts, mock_single, client):
+        mock_opts.return_value = self.AI_OPTS
+
+        resp = client.post("/api/enrich-wine/99999")
+
+        assert resp.status_code == 404
+        assert not mock_single.called
+
+    def test_readonly_user_is_blocked(self, auth_client):
+        client = auth_client({"viewer": ("pass", "readonly")})
+        client.post("/login", data={"username": "viewer", "password": "pass"})
+
+        resp = client.post("/api/enrich-wine/1", headers=AJAX)
+
+        assert resp.status_code == 403
+        assert resp.get_json()["error"] == "readonly"
+
+    @patch("app.load_options")
+    def test_wine_form_triggers_enrichment_for_new_wines_without_ai_fields(self, mock_opts, client):
+        mock_opts.return_value = self.AI_OPTS
+
+        page = client.get("/").data.decode()
+
+        assert "if (isNewWine && AI_ENABLED && !hasAiFields(data.wine)) enrichSavedWine(data.wine.id);" in page
+        assert "'/api/enrich-wine/' + wineId" in page
+
+
 # ── GET /api/vivino-search ────────────────────────────────────────────────────
 
 def _mock_vivino_session(MockSession, *, api_response=None, raise_error=None):

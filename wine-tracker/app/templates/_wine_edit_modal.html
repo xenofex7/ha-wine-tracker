@@ -927,6 +927,8 @@ document.getElementById('wineForm').addEventListener('submit', function(e) {
   .then(function(data) {
     if (!data.ok) return;
     closeModal('wineModal');
+    var isNewWine = form.action.slice(-4) === '/add';
+    if (isNewWine && AI_ENABLED && !hasAiFields(data.wine)) enrichSavedWine(data.wine.id);
     if (typeof window._onWineSaved === 'function') {
       window._onWineSaved(data);
     } else {
@@ -934,6 +936,25 @@ document.getElementById('wineForm').addEventListener('submit', function(e) {
     }
   });
 });
+
+function hasAiFields(wine) {
+  return !!(wine.maturity_data || wine.taste_profile || wine.food_pairings);
+}
+
+function enrichSavedWine(wineId) {
+  appToast(T.ai_enriching);
+  fetch(INGRESS + '/api/enrich-wine/' + wineId, {
+    method: 'POST',
+    headers: { 'X-Requested-With': 'XMLHttpRequest' }
+  })
+  .then(function(r) { return r.json(); })
+  .then(function(data) {
+    if (!data.ok) { appToast(T.ai_error, 'error'); return; }
+    if (typeof window._onWineSaved === 'function') window._onWineSaved(data);
+    appToast(T.reload_filled);
+  })
+  .catch(function() { appToast(T.ai_error, 'error'); });
+}
 
 // ── Modal overlay click handling for wineModal (ESC lives in theme.js) ──────
 // theme.js skips wineModal in its generic overlay handler; we need the
