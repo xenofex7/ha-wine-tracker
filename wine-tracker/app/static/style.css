@@ -1357,7 +1357,7 @@ html[data-theme="homeassistant"]:not(.light) .toggle-slider { background: #76767
 .theme-seg-btn .mdi { font-size: 1rem; }
 
 /* ── Wine Modal: narrow by default, wide only when form is shown ───────────── */
-#wineModal .modal { max-width: 600px; transition: max-width .25s ease; }
+#wineModal .modal { max-width: 640px; transition: max-width .25s ease; }
 #wineModal.form-active .modal { max-width: 480px; }
 @media (min-width: 700px) {
   #wineModal.form-active .modal { max-width: 900px; }
@@ -1406,6 +1406,24 @@ html[data-theme="homeassistant"]:not(.light) .toggle-slider { background: #76767
     cursor: pointer;
   }
   .view-fields-panel { order: 1; }
+}
+
+/* ── Complex modals: fullscreen on mobile ──────────────────────────────────── */
+#importPreviewModal .modal { max-width: 640px; }
+@media (max-width: 600px) {
+  #wineModal.modal-overlay,
+  #viewModal.modal-overlay,
+  #importPreviewModal.modal-overlay { padding: 0; }
+  #wineModal .modal,
+  #wineModal.form-active .modal,
+  #viewModal .modal,
+  #importPreviewModal .modal {
+    max-width: none; height: 100dvh; max-height: none;
+    border-radius: 0; border: none;
+  }
+  #wineModal .modal-header,
+  #viewModal .modal-header,
+  #importPreviewModal .modal-header { border-radius: 0; }
 }
 
 .view-photo-panel {
