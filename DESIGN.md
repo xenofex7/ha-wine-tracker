@@ -86,7 +86,7 @@ Wine Tracker is a Flask app with classic server rendering and a hand-written CSS
     "spacing":   [".25rem", ".5rem", ".75rem", "1rem", "1.25rem", "1.5rem", "2rem", "2.5rem"],
     "radius":    { "container": "12px", "containerNoir": "18px", "popover": "10px", "control": "8px", "item": "6px", "tag": "4px", "pill": "999px", "circle": "50%" },
     "controlHeight": { "bar": "56px", "control": "38px", "iconButton": "34px", "iconButtonMobile": "30px", "toggle": "24px" },
-    "zIndex":    { "inCard": 2, "stickyHeader": 100, "tabBar": 140, "fabPopover": 150, "chatPanel": 160, "modal": 200, "dialogOnModal": 220, "lightbox": 300, "tooltip": 500, "dropdown": 1000, "toast": 9999, "modalDropdown": 10000 },
+    "zIndex":    { "inCard": 2, "stickyHeader": 100, "tabBar": 140, "fabPopover": 150, "modal": 200, "dialogOnModal": 220, "lightbox": 300, "tooltip": 500, "dropdown": 1000, "toast": 9999, "modalDropdown": 10000 },
     "motionMs":  { "hoverColor": 150, "standard": 200, "layout": 250, "fade": 400 },
     "shadow":    { "elevation": "var(--shadow)", "floating": "0 8px 24px rgba(0,0,0,.4)", "toast": "0 4px 16px rgba(0,0,0,.3)" }
   },
@@ -124,7 +124,7 @@ Wine Tracker is a Flask app with classic server rendering and a hand-written CSS
 
 | Step | Value | Usage |
 |---|---|---|
-| container | `var(--radius)` = 12px (noir: 18px) | cards, modals, panels, stat cards, chat panel |
+| container | `var(--radius)` = 12px (noir: 18px) | cards, modals, panels, stat cards, chat composer |
 | popover | 10px | popovers, dropdown lists, tooltips, chat bubbles, accordion groups |
 | control | 8px | buttons, inputs, selects, toasts, nav hover surface, segments |
 | item | 6px | list row hover, small icon buttons in context, bar tracks |
@@ -142,7 +142,7 @@ Legacy outliers (20px qty badge, 24px toggle slider, 16px badge with r8, 12px li
 | floating | `0 8px 24px rgba(0,0,0,.4)` | popovers, tooltips (floating above content) |
 | toast | `0 4px 16px rgba(0,0,0,.3)` | toasts, FAB resting state |
 
-Named special cases remain: lightbox image `0 0 40px .6`, chat panel `0 8px 32px .45`, focus/selection rings via `box-shadow: 0 0 0 1-2px`. The remaining stray values (nav menu `.15`, stock tooltip `.25`, ribbon) get migrated onto the three steps.
+Named special cases remain: lightbox image `0 0 40px .6`, sommelier drawer `4px 0 16px .2` (directional), focus/selection rings via `box-shadow: 0 0 0 1-2px`. The remaining stray values (nav menu `.15`, stock tooltip `.25`, ribbon) get migrated onto the three steps.
 
 ## Motion
 
@@ -159,7 +159,7 @@ Named special cases remain: lightbox image `0 0 40px .6`, chat panel `0 8px 32px
 | Primary | `.btn-submit` | BG `--accent`, text `--on-accent`, h38, r8, `.95rem/700`, hover BG `--accent2`, `:disabled` opacity .5 |
 | Secondary | `.btn-cancel` | BG `--bg`, 1px `--border`, text `--text`, r8, `.9rem/600`, hover border `--accent` + BG `--surface` |
 | Danger | `.btn-delete` | BG `--danger-fill`, text `--on-danger`, hover `--danger-fill-hover`, otherwise secondary geometry |
-| Icon (header) | 34x34 (mobile 30x30), outlined, r8, icon 1.1rem | hamburger, theme, filter, chat header |
+| Icon (header) | 34x34 (mobile 30x30), outlined, r8, icon 1.1rem | hamburger, theme, filter, sommelier sidebar toggle |
 | Icon (form) | 38x38, r8 or r6 in image context | reload trigger, image actions |
 | FAB | 56px circle, `--accent`/`--on-accent`, shadow toast, hover `--accent2` + scale 1.05, active scale .92 | |
 | Text button | no BG, `--gold` or `--muted`, hover tint accent 10% | toast undo, popover buttons |
@@ -196,7 +196,8 @@ Named special cases remain: lightbox image `0 0 40px .6`, chat panel `0 8px 32px
 ### Tabs & Navigation
 
 - Header 56px sticky z100; desktop nav `.85rem/500`, active 700 `--text`; below 800px hamburger menu; below 600px bottom tab bar (56px + safe area, icon 1.25rem, active `--accent/700`).
-- Content tabs (settings): icon + label `.85rem/600`, active tab text `--text` with accent icon and 2px accent underline, horizontal swipe strip without visible scrollbar. Bottom tab bar active item: text `--text`, icon `--accent`.
+- Content tabs (settings, sommelier sidebar): icon + label `.85rem/600`, active tab text `--text` with accent icon and 2px accent underline, horizontal swipe strip without visible scrollbar. Bottom tab bar active item: text `--text`, icon `--accent`.
+- Sommelier page (`/chat`): fixed below the header; sidebar 320px on `--surface` with primary "new chat" button, content tabs (chats, wines) and list rows r8 with accent tint 10% hover / 12% active; chat column and composer max 800px, composer on `--surface` with `--radius` and accent border on focus. Below 768px the sidebar is a drawer (min(320px, 85vw), scrim `--overlay-soft`, local z9/z10) opened from a header icon button.
 
 ### Chips, Badges, Cards, Tables
 

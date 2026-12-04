@@ -1,7 +1,8 @@
 var _chatSessionId = null;
 var _chatSending = false;
 var _chatImageFile = null;
-var _chatListOpen = false;
+var _sommelierWines = [];
+var CHAT_SUGGESTIONS = ['chat_suggest_dinner', 'chat_suggest_drink_soon', 'chat_suggest_gaps'];
 
 function renderMarkdown(text) {
   if (typeof marked !== 'undefined' && typeof DOMPurify !== 'undefined') {
@@ -68,9 +69,124 @@ function removeChatLoading() {
 
 function clearChatMessages() {
   var container = document.getElementById('chatMessages');
-  container.innerHTML = '<div class="chat-welcome">'
-    + '<img src="' + INGRESS + '/static/logo.png" alt="Wine Tracker" style="width: 48px; height: 48px; opacity: .7;">'
-    + '<p>' + (T.chat_welcome || '') + '</p></div>';
+  var html = '<div class="chat-welcome">'
+    + '<img class="sommelier-welcome-logo" src="' + INGRESS + '/static/logo.png" alt="">'
+    + '<p>' + escapeHtml(T.chat_welcome) + '</p>'
+    + '<div class="sommelier-suggestions">';
+  CHAT_SUGGESTIONS.forEach(function(key) {
+    html += '<button type="button" class="sommelier-suggestion">' + escapeHtml(T[key]) + '</button>';
+  });
+  container.innerHTML = html + '</div></div>';
+}
+
+function autosizeChatInput() {
+  var el = document.getElementById('chatInput');
+  el.style.height = 'auto';
+  el.style.height = el.scrollHeight + 'px';
+  el.style.overflowY = el.scrollHeight > el.clientHeight ? 'auto' : 'hidden';
+}
+
+function toggleChatSidebar() {
+  document.querySelector('.sommelier').classList.toggle('sidebar-open');
+}
+
+function closeChatSidebar() {
+  document.querySelector('.sommelier').classList.remove('sidebar-open');
+}
+
+function onChatSessionChanged() {
+  loadChatSessionList();
+  closeChatSidebar();
+}
+
+function switchSommelierPane(name) {
+  document.querySelectorAll('.sommelier-tabs .settings-tab').forEach(function(tab) {
+    var active = tab.dataset.pane === name;
+    tab.classList.toggle('active', active);
+    tab.setAttribute('aria-selected', active);
+  });
+  document.querySelectorAll('.sommelier-pane').forEach(function(pane) {
+    pane.hidden = pane.dataset.pane !== name;
+  });
+}
+
+function wineTypeDotClass(type) {
+  return 'type-dot-' + (type || 'anderes').toLowerCase().replace(/é/g, 'e').replace(/ö/g, 'oe');
+}
+
+function loadSommelierWines() {
+  fetch(INGRESS + '/api/chat/wines')
+    .then(function(r) { return r.json(); })
+    .then(function(data) {
+      if (!data.ok) return;
+      _sommelierWines = data.wines;
+      document.getElementById('sommelierWineCount').textContent = data.wines.length;
+      renderSommelierWines();
+      renderSommelierContext();
+    });
+}
+
+function renderSommelierWines() {
+  var query = document.getElementById('sommelierWineSearch').value.trim().toLowerCase();
+  var wines = _sommelierWines.filter(function(w) {
+    return [w.name, w.year, w.region].join(' ').toLowerCase().indexOf(query) !== -1;
+  });
+  var list = document.getElementById('sommelierWineList');
+  if (!wines.length) {
+    list.innerHTML = '<div class="sommelier-empty">'
+      + escapeHtml(_sommelierWines.length ? T.empty_no_results : T.empty_no_wines) + '</div>';
+    return;
+  }
+  var html = '';
+  wines.forEach(function(w) {
+    var detail = [w.year, w.region].filter(Boolean).join(' · ');
+    var thumb = w.image
+      ? '<img class="sommelier-wine-thumb" loading="lazy" alt="" src="' + INGRESS + '/uploads/' + encodeURI(w.image) + '">'
+      : '<span class="sommelier-wine-thumb"><i class="lucide lucide-bottle-wine"></i></span>';
+    html += '<div class="sommelier-wine">'
+      + '<button type="button" class="sommelier-wine-main" data-ask-wine="' + w.id + '" title="' + escapeHtml(T.chat_wine_ask) + '">'
+      + thumb
+      + '<span class="sommelier-wine-info">'
+      + '<span class="sommelier-wine-name">' + escapeHtml(w.name) + '</span>'
+      + '<span class="sommelier-wine-detail"><span class="type-dot ' + wineTypeDotClass(w.type) + '"></span><span>' + escapeHtml(detail) + '</span></span>'
+      + '</span>'
+      + '<span class="sommelier-wine-qty">' + w.quantity + '×</span>'
+      + '</button>'
+      + '<button type="button" class="icon-btn" data-open-wine="' + w.id + '" title="' + escapeHtml(T.chat_wine_details) + '" aria-label="' + escapeHtml(T.chat_wine_details) + '"><i class="lucide lucide-eye"></i></button>'
+      + '</div>';
+  });
+  list.innerHTML = html;
+}
+
+function clearSommelierWineSearch() {
+  var input = document.getElementById('sommelierWineSearch');
+  input.value = '';
+  renderSommelierWines();
+  input.focus();
+}
+
+function askAboutWine(wineId) {
+  var wine = _sommelierWines.filter(function(w) { return w.id === wineId; })[0];
+  var input = document.getElementById('chatInput');
+  var label = wine.name + (wine.year ? ' ' + wine.year : '');
+  input.value = input.value.trim() ? input.value.replace(/\s*$/, ' ') + label + ' ' : label + ' ';
+  autosizeChatInput();
+  closeChatSidebar();
+  input.focus();
+}
+
+function renderSommelierContext() {
+  var html = escapeHtml(T.chat_context_hint.replace('{count}', _sommelierWines.length));
+  if (!AUTH_READONLY) {
+    html += ' <button type="button" class="sommelier-context-link" onclick="openSommelierSettings()">'
+      + escapeHtml(T.chat_context_link) + '</button>';
+  }
+  document.getElementById('sommelierContext').innerHTML = html;
+}
+
+function openSommelierSettings() {
+  openModal('settingsModal');
+  switchSettingsTab('sommelier');
 }
 
 function loadMostRecentSession() {
@@ -116,13 +232,12 @@ function startNewChatSession() {
 
 function loadChatSessionList() {
   var body = document.getElementById('chatSessionListBody');
-  body.innerHTML = '<div style="padding:16px;text-align:center;color:var(--muted);"><i class="lucide lucide-loader-circle lucide-spin"></i></div>';
   fetch(INGRESS + '/api/chat/sessions')
     .then(function(r) { return r.json(); })
     .then(function(data) {
       if (!data.ok) return;
       if (data.sessions.length === 0) {
-        body.innerHTML = '<div style="padding:24px;text-align:center;color:var(--muted);font-size:.9rem;line-height:1.5;">' + (T.chat_no_sessions || 'No conversations yet') + '</div>';
+        body.innerHTML = '<div class="sommelier-empty">' + escapeHtml(T.chat_no_sessions) + '</div>';
         return;
       }
       var html = '';
@@ -135,7 +250,6 @@ function loadChatSessionList() {
           dateStr = d.toLocaleDateString(document.documentElement.lang, {day: '2-digit', month: '2-digit', year: 'numeric'});
         }
         html += '<div class="chat-session-item' + (isActive ? ' active' : '') + '" tabindex="0" role="button" onclick="loadChatSession(' + s.id + ')">';
-        html += '<div class="chat-session-item-icon"><i class="lucide lucide-message-circle"></i></div>';
         html += '<div class="chat-session-item-info">';
         html += '<div class="chat-session-item-title">' + escapeHtml(title) + '</div>';
         var msgLabel = s.message_count === 1 ? (T.chat_message || 'message') : (T.chat_messages || 'messages');
@@ -218,6 +332,7 @@ function sendChatMessage() {
   if (!text) return;
 
   input.value = '';
+  autosizeChatInput();
   _chatSending = true;
   document.getElementById('chatSendBtn').disabled = true;
 
@@ -259,8 +374,11 @@ function sendChatMessage() {
       if (data.session_id && chatRecOn) {
         _chatSessionId = data.session_id;
       }
-      if (data.wine_action) appendChatWineAction(data.wine_action);
-      if (_chatListOpen) loadChatSessionList();
+      if (data.wine_action) {
+        appendChatWineAction(data.wine_action);
+        loadSommelierWines();
+      }
+      loadChatSessionList();
     } else {
       appendChatMessage('assistant', T.chat_error || 'Error getting response. Please try again.');
     }
@@ -277,8 +395,34 @@ function sendChatMessage() {
 }
 
 document.getElementById('chatMessages').addEventListener('click', function(e) {
+  var suggestion = e.target.closest('.sommelier-suggestion');
+  if (suggestion) {
+    document.getElementById('chatInput').value = suggestion.textContent;
+    sendChatMessage();
+    return;
+  }
   var link = e.target.closest('a[href^="wine:"]');
   if (!link) return;
   e.preventDefault();
   openWineById(link.getAttribute('href').replace('wine:', ''));
 });
+
+document.getElementById('sommelierWineList').addEventListener('click', function(e) {
+  var open = e.target.closest('[data-open-wine]');
+  if (open) { openWineById(open.dataset.openWine); return; }
+  var ask = e.target.closest('[data-ask-wine]');
+  if (ask) askAboutWine(parseInt(ask.dataset.askWine, 10));
+});
+
+(function() {
+  clearChatMessages();
+  loadChatSessionList();
+  loadSommelierWines();
+  var requestedSession = new URLSearchParams(window.location.search).get('session');
+  if (requestedSession) {
+    loadChatSession(parseInt(requestedSession, 10));
+  } else if (_isChatRecordingEnabled()) {
+    loadMostRecentSession();
+  }
+  document.getElementById('chatInput').focus();
+})();

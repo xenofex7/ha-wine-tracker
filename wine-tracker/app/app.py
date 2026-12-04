@@ -3063,6 +3063,152 @@ def _process_chat_delete_wine(response_text, db):
     return {"action": "deleted", "id": wine_id, "name": wine_name, "year": wine_year}
 
 
+CHAT_INSTRUCTIONS_KEY = "chat_instructions"
+CHAT_INSTRUCTIONS_MAX_LENGTH = 4000
+
+DEFAULT_CHAT_INSTRUCTIONS = (
+    "You are an expert wine sommelier and personal wine advisor. "
+    "You have deep knowledge of the user's wine cellar.\n\n"
+    "Your capabilities:\n"
+    "- Recommend wines from the cellar for specific dishes, occasions, or moods\n"
+    "- Suggest food pairings for specific wines in the cellar\n"
+    "- Answer questions about wines, regions, grape varieties, and winemaking\n"
+    "- Give advice on drinking windows and when to open specific bottles\n"
+    "- Compare wines in the cellar\n"
+    "- Suggest what wines to buy to complement the collection\n"
+    "- Analyze wine label images the user sends you - identify the wine, describe it, and give recommendations\n\n"
+    "Rules:\n"
+    "- When recommending wines, ALWAYS pick from the user's cellar first\n"
+    "- If no wine in the cellar fits, say so and suggest what to buy\n"
+    "- Be concise but informative\n"
+    "- Use a friendly, knowledgeable tone\n"
+    "- If the user asks about a wine not in their cellar, you can still answer with general expertise"
+)
+
+CHAT_LINK_RULES = (
+    "Linking wines:\n"
+    "- When mentioning a wine FROM THE CELLAR, format it as a markdown link: "
+    "[Wine Name Vintage](wine:ID) where ID is the number from [ID:…] in the cellar data\n"
+    "- Example: [Château Margaux 2015](wine:42)\n"
+    "- Only use wine: links for wines that exist in the cellar with an ID; for purchase suggestions use plain text"
+)
+
+CHAT_EDIT_MODE_PROMPT = (
+    "--- WINE EDITING MODE ---\n"
+    "The user has enabled wine editing. You can ADD, EDIT, and DELETE wines in the cellar.\n"
+    "When the user asks you to manage wines, output the appropriate action block.\n\n"
+    "GENERAL RULES:\n"
+    "- ALWAYS confirm with the user before ANY action - show them the details and ask for confirmation\n"
+    "- Only output action blocks AFTER the user has confirmed\n"
+    "- wine_type MUST be one of: Rotwein, Weisswein, Rosé, Schaumwein, Dessertwein, Likörwein, Anderes\n"
+    "- You can only perform ONE action per message\n\n"
+    "=== ADD WINE ===\n"
+    "Fill in as many fields as possible from the conversation and label photos.\n"
+    "If multiple images were uploaded, ask the user which image to use.\n"
+    "[ADD_WINE]\n"
+    '{"name": "Wine Name", "year": 2020, "wine_type": "Rotwein", "region": "Region, Country", '
+    '"grape": "Grape Variety", "quantity": 1, "rating": 0, "notes": "Tasting notes", '
+    '"price": 0, "drink_from": null, "drink_until": null, "location": "", '
+    '"image_index": 1}\n'
+    "[/ADD_WINE]\n"
+    "- image_index: which uploaded image to use (1-based), or null for no image\n\n"
+    "=== EDIT WINE ===\n"
+    "Use the wine ID from [ID:...] in the cellar data. Only include fields that should change.\n"
+    "[EDIT_WINE]\n"
+    '{"id": 42, "year": 2021, "quantity": 3, "rating": 4}\n'
+    "[/EDIT_WINE]\n"
+    "- Supported fields: name, year, wine_type, region, grape, quantity, rating, notes, price, "
+    "drink_from, drink_until, location, purchased_at\n\n"
+    "=== DELETE WINE ===\n"
+    "Use the wine ID from [ID:...] in the cellar data. Be VERY careful - always double-confirm deletion.\n"
+    "[DELETE_WINE]\n"
+    '{"id": 42}\n'
+    "[/DELETE_WINE]"
+)
+
+
+def chat_instructions(db):
+    """Return the user's sommelier instructions, or the built-in ones."""
+    row = db.execute(
+        "SELECT value FROM app_settings WHERE key = ?", (CHAT_INSTRUCTIONS_KEY,)
+    ).fetchone()
+    return row["value"] if row else DEFAULT_CHAT_INSTRUCTIONS
+
+
+def build_chat_system_prompt(db):
+    """Assemble what every chat request sends: instructions, language, cellar, link rules."""
+    cellar_text, wine_count = _build_wine_cellar_context()
+    lang_map = {
+        "de": "German", "en": "English", "fr": "French", "it": "Italian",
+        "es": "Spanish", "pt": "Portuguese", "nl": "Dutch",
+    }
+    lang_name = lang_map.get(LANG, "English")
+    return (
+        f"{chat_instructions(db)}\n\n"
+        f"ALWAYS respond in {lang_name}.\n\n"
+        f"The user's wine cellar currently contains {wine_count} wines (only in-stock bottles):\n"
+        f"{cellar_text if cellar_text else '(The cellar is currently empty.)'}\n\n"
+        f"{CHAT_LINK_RULES}"
+    )
+
+
+def _chat_context_payload(db):
+    instructions = chat_instructions(db)
+    return {
+        "ok": True,
+        "instructions": instructions,
+        "default_instructions": DEFAULT_CHAT_INSTRUCTIONS,
+        "custom": instructions != DEFAULT_CHAT_INSTRUCTIONS,
+        "max_length": CHAT_INSTRUCTIONS_MAX_LENGTH,
+        "system_prompt": build_chat_system_prompt(db),
+        "edit_mode_prompt": CHAT_EDIT_MODE_PROMPT,
+    }
+
+
+@app.route("/api/chat/context")
+def api_chat_context():
+    """Disclose everything the sommelier chat sends to the AI provider."""
+    denied = _ai_settings_forbidden()
+    if denied:
+        return denied
+    return jsonify(_chat_context_payload(get_db()))
+
+
+@app.route("/api/chat/instructions", methods=["POST"])
+def api_chat_instructions_save():
+    """Store custom sommelier instructions; an empty value restores the built-in ones."""
+    payload = request.get_json(silent=True)
+    if not isinstance(payload, dict):
+        return jsonify(ok=False, error="json_body_required"), 400
+    instructions = payload.get("instructions")
+    if instructions is not None and not isinstance(instructions, str):
+        return jsonify(ok=False, error="invalid_instructions"), 400
+    instructions = (instructions or "").strip()
+    if len(instructions) > CHAT_INSTRUCTIONS_MAX_LENGTH:
+        return jsonify(ok=False, error="too_long"), 400
+    db = get_db()
+    if instructions and instructions != DEFAULT_CHAT_INSTRUCTIONS:
+        db.execute(
+            "INSERT INTO app_settings (key, value) VALUES (?, ?) "
+            "ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+            (CHAT_INSTRUCTIONS_KEY, instructions),
+        )
+    else:
+        db.execute("DELETE FROM app_settings WHERE key = ?", (CHAT_INSTRUCTIONS_KEY,))
+    db.commit()
+    return jsonify(_chat_context_payload(db))
+
+
+@app.route("/api/chat/wines")
+def api_chat_wines():
+    """List the in-stock wines for the sommelier sidebar."""
+    rows = get_db().execute(
+        "SELECT id, name, year, type, region, quantity, image FROM wines "
+        "WHERE quantity > 0 ORDER BY name COLLATE NOCASE, year"
+    ).fetchall()
+    return jsonify({"ok": True, "wines": [dict(r) for r in rows]})
+
+
 @app.route("/api/chat", methods=["POST"])
 def api_chat():
     """Wine sommelier chat - AI answers questions about the user's wine cellar."""
@@ -3168,39 +3314,7 @@ def api_chat():
         if isinstance(msg, dict) and msg.get("role") in ("user", "assistant") and msg.get("content"):
             valid_history.append({"role": msg["role"], "content": msg["content"]})
 
-    # Build wine cellar context
-    cellar_text, wine_count = _build_wine_cellar_context()
-
-    lang_map = {
-        "de": "German", "en": "English", "fr": "French", "it": "Italian",
-        "es": "Spanish", "pt": "Portuguese", "nl": "Dutch",
-    }
-    lang_name = lang_map.get(LANG, "English")
-
-    system_prompt = (
-        f"You are an expert wine sommelier and personal wine advisor. "
-        f"You have deep knowledge of the user's wine cellar.\n\n"
-        f"ALWAYS respond in {lang_name}.\n\n"
-        f"The user's wine cellar currently contains {wine_count} wines (only in-stock bottles):\n"
-        f"{cellar_text if cellar_text else '(The cellar is currently empty.)'}\n\n"
-        f"Your capabilities:\n"
-        f"- Recommend wines from the cellar for specific dishes, occasions, or moods\n"
-        f"- Suggest food pairings for specific wines in the cellar\n"
-        f"- Answer questions about wines, regions, grape varieties, and winemaking\n"
-        f"- Give advice on drinking windows and when to open specific bottles\n"
-        f"- Compare wines in the cellar\n"
-        f"- Suggest what wines to buy to complement the collection\n"
-        f"- Analyze wine label images the user sends you - identify the wine, describe it, and give recommendations\n\n"
-        f"Rules:\n"
-        f"- When recommending wines, ALWAYS pick from the user's cellar first\n"
-        f"- If no wine in the cellar fits, say so and suggest what to buy\n"
-        f"- Be concise but informative\n"
-        f"- Use a friendly, knowledgeable tone\n"
-        f"- If the user asks about a wine not in their cellar, you can still answer with general expertise\n"
-        f"- When mentioning a wine FROM THE CELLAR, format it as a markdown link: [Wine Name Vintage](wine:ID) where ID is the number from [ID:…] in the cellar data\n"
-        f"- Example: [Château Margaux 2015](wine:42)\n"
-        f"- Only use wine: links for wines that exist in the cellar with an ID; for purchase suggestions use plain text"
-    )
+    system_prompt = build_chat_system_prompt(db)
 
     # Extend system prompt with wine editing capabilities
     if edit_wines:
@@ -3236,38 +3350,7 @@ def api_chat():
                 + "\n".join(img_lines)
             )
 
-        system_prompt += (
-            f"\n\n--- WINE EDITING MODE ---\n"
-            f"The user has enabled wine editing. You can ADD, EDIT, and DELETE wines in the cellar.\n"
-            f"When the user asks you to manage wines, output the appropriate action block.\n\n"
-            f"GENERAL RULES:\n"
-            f"- ALWAYS confirm with the user before ANY action - show them the details and ask for confirmation\n"
-            f"- Only output action blocks AFTER the user has confirmed\n"
-            f"- wine_type MUST be one of: Rotwein, Weisswein, Rosé, Schaumwein, Dessertwein, Likörwein, Anderes\n"
-            f"- You can only perform ONE action per message\n\n"
-            f"=== ADD WINE ===\n"
-            f"Fill in as many fields as possible from the conversation and label photos.\n"
-            f"If multiple images were uploaded, ask the user which image to use.\n"
-            f"[ADD_WINE]\n"
-            f'{{"name": "Wine Name", "year": 2020, "wine_type": "Rotwein", "region": "Region, Country", '
-            f'"grape": "Grape Variety", "quantity": 1, "rating": 0, "notes": "Tasting notes", '
-            f'"price": 0, "drink_from": null, "drink_until": null, "location": "", '
-            f'"image_index": 1}}\n'
-            f"[/ADD_WINE]\n"
-            f"- image_index: which uploaded image to use (1-based), or null for no image\n\n"
-            f"=== EDIT WINE ===\n"
-            f"Use the wine ID from [ID:...] in the cellar data. Only include fields that should change.\n"
-            f"[EDIT_WINE]\n"
-            f'{{"id": 42, "year": 2021, "quantity": 3, "rating": 4}}\n'
-            f"[/EDIT_WINE]\n"
-            f"- Supported fields: name, year, wine_type, region, grape, quantity, rating, notes, price, drink_from, drink_until, location, purchased_at\n\n"
-            f"=== DELETE WINE ===\n"
-            f"Use the wine ID from [ID:...] in the cellar data. Be VERY careful - always double-confirm deletion.\n"
-            f"[DELETE_WINE]\n"
-            f'{{"id": 42}}\n'
-            f"[/DELETE_WINE]"
-            f"{images_info}"
-        )
+        system_prompt += "\n\n" + CHAT_EDIT_MODE_PROMPT + images_info
 
     messages = valid_history + [{"role": "user", "content": user_message}]
 

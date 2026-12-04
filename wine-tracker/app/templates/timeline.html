@@ -17,14 +17,14 @@
   <a class="nav-brand" href="{{ ingress }}/"><img src="{{ ingress }}/static/logo.png" alt="Wine Tracker" class="nav-logo"></a>
   <nav class="nav-links">
     <a class="nav-link" href="{{ ingress }}/">{{ t.nav_cellar }}</a>
-    {% if ai_enabled %}<a class="nav-link" href="#" id="chatFab" onclick="event.preventDefault();toggleChatPanel()">{{ t.chat_title }}</a>{% endif %}
+    {% if ai_enabled %}<a class="nav-link" href="{{ ingress }}/chat">{{ t.chat_title }}</a>{% endif %}
     <a class="nav-link active" href="{{ ingress }}/timeline">{{ t.timeline }}</a>
     <a class="nav-link" href="{{ ingress }}/stats">{{ t.stats_title }}</a>
   </nav>
   <button class="nav-hamburger" onclick="toggleNavMenu(event)" aria-label="Menu"><i class="lucide lucide-menu"></i></button>
   <div class="nav-menu" id="navMenu">
     <a href="{{ ingress }}/" class="nav-menu-item">{{ t.nav_cellar }}</a>
-    {% if ai_enabled %}<a href="#" class="nav-menu-item" onclick="event.preventDefault();toggleNavMenu();toggleChatPanel()">{{ t.chat_title }}</a>{% endif %}
+    {% if ai_enabled %}<a href="{{ ingress }}/chat" class="nav-menu-item">{{ t.chat_title }}</a>{% endif %}
     <a href="{{ ingress }}/timeline" class="nav-menu-item active">{{ t.timeline }}</a>
     <a href="{{ ingress }}/stats" class="nav-menu-item">{{ t.stats_title }}</a>
   </div>
@@ -70,17 +70,6 @@ var ACTION_ICONS = {
   removed: '<i class="lucide lucide-trash-2"></i>',
   chat: '<i class="lucide lucide-message-circle"></i>'
 };
-
-function openTimelineChat(event, sessionId) {
-  // On desktop, open flyover panel with the session; on mobile, navigate to /chat
-  if (window.innerWidth > 600) {
-    event.preventDefault();
-    if (!_chatOpen) toggleChatPanel();
-    if (sessionId) loadChatSession(sessionId);
-    return false;
-  }
-  return true; // let the link navigate on mobile
-}
 
 // ── Load timeline data ──────────────────────────────────
 function formatDate(isoStr) {
@@ -198,11 +187,10 @@ function loadTimeline() {
           if (e.wine_type) {
             typeClass = 'type-' + e.wine_type.toLowerCase().replace(/é/g,'e').replace(/ö/g,'oe');
           }
-          // Chat entries: flyover on desktop, /chat on mobile
           if (e.action === 'chat') {
             var sid = e.session_id || '';
             var chatUrl = INGRESS + '/chat' + (sid ? '?session=' + sid : '');
-            html += '<a href="' + chatUrl + '" class="wine-list-item wine-list-link" onclick="return openTimelineChat(event,' + (sid || 'null') + ')">';
+            html += '<a href="' + chatUrl + '" class="wine-list-item wine-list-link">';
             html += '<div class="rank">' + icon + '</div>';
             html += '<div class="wine-info">';
             html += '<div class="wine-name timeline-chat-name">' + escapeHtml(e.wine_name) + '</div>';
@@ -231,8 +219,6 @@ function loadTimeline() {
 
 loadTimeline();
 </script>
-
-{% include '_chat_panel.html' %}
 
 <nav class="bottom-tab-bar">
   <a class="tab-item" href="{{ ingress }}/">

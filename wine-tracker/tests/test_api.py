@@ -1223,6 +1223,137 @@ class TestWineChat:
         assert "markdown link" in system_prompt.lower() or "[Wine" in system_prompt
 
 
+# ── Sommelier instructions and disclosed context ────────────────────────────
+
+class TestChatInstructions:
+    CHAT_OPTS = TestWineChat.CHAT_OPTS
+
+    def _save(self, client, instructions):
+        return client.post("/api/chat/instructions", json={"instructions": instructions}, headers=AJAX)
+
+    def _sent_system_prompt(self, client, mock_chat):
+        mock_chat.return_value = "ok"
+        resp = client.post("/api/chat", json={"message": "hi", "save": False})
+        assert resp.status_code == 200
+        return mock_chat.call_args[0][2]
+
+    def test_context_discloses_built_in_instructions_and_cellar(self, client, sample_wine):
+        import app as wine_app
+
+        data = client.get("/api/chat/context").get_json()
+
+        assert data["instructions"] == wine_app.DEFAULT_CHAT_INSTRUCTIONS
+        assert data["custom"] is False
+        assert data["system_prompt"].startswith(wine_app.DEFAULT_CHAT_INSTRUCTIONS)
+        assert "Château Test" in data["system_prompt"]
+        assert "[ADD_WINE]" in data["edit_mode_prompt"]
+
+    @patch("app._call_chat")
+    @patch("app.load_options")
+    def test_disclosed_prompt_is_the_prompt_sent_to_the_provider(self, mock_opts, mock_chat, client, sample_wine):
+        mock_opts.return_value = self.CHAT_OPTS
+
+        disclosed = client.get("/api/chat/context").get_json()["system_prompt"]
+
+        assert self._sent_system_prompt(client, mock_chat) == disclosed
+
+    @patch("app._call_chat")
+    @patch("app.load_options")
+    def test_custom_instructions_replace_the_built_in_ones(self, mock_opts, mock_chat, client, sample_wine):
+        mock_opts.return_value = self.CHAT_OPTS
+
+        saved = self._save(client, "Answer like a grumpy cellar master.").get_json()
+        prompt = self._sent_system_prompt(client, mock_chat)
+
+        assert saved["custom"] is True
+        assert prompt.startswith("Answer like a grumpy cellar master.")
+        assert "expert wine sommelier" not in prompt
+        assert "[ID:" in prompt
+        assert "(wine:ID)" in prompt
+        assert "ALWAYS respond in" in prompt
+
+    @patch("app._call_chat")
+    @patch("app.load_options")
+    def test_edit_mode_block_follows_custom_instructions(self, mock_opts, mock_chat, client):
+        mock_opts.return_value = self.CHAT_OPTS
+        mock_chat.return_value = "ok"
+        self._save(client, "Keep answers to one sentence.")
+
+        client.post("/api/chat", json={"message": "hi", "save": False, "edit_wines": True})
+
+        prompt = mock_chat.call_args[0][2]
+        assert prompt.startswith("Keep answers to one sentence.")
+        assert "[DELETE_WINE]" in prompt
+
+    def test_empty_instructions_restore_the_built_in_ones(self, client):
+        import app as wine_app
+
+        self._save(client, "Short answers only.")
+        data = self._save(client, "   ").get_json()
+
+        assert data["custom"] is False
+        assert data["instructions"] == wine_app.DEFAULT_CHAT_INSTRUCTIONS
+        assert client.get("/api/chat/context").get_json()["custom"] is False
+
+    def test_too_long_instructions_are_rejected_and_not_stored(self, client):
+        import app as wine_app
+
+        resp = self._save(client, "x" * (wine_app.CHAT_INSTRUCTIONS_MAX_LENGTH + 1))
+
+        assert resp.status_code == 400
+        assert resp.get_json()["error"] == "too_long"
+        assert client.get("/api/chat/context").get_json()["custom"] is False
+
+    def test_non_text_instructions_are_rejected(self, client):
+        resp = self._save(client, ["not", "text"])
+
+        assert resp.status_code == 400
+
+    def test_readonly_user_cannot_change_instructions(self, auth_client):
+        client = auth_client({"viewer": ("pass", "readonly"), "boss": ("pass", "admin")})
+        client.post("/login", data={"username": "viewer", "password": "pass"})
+
+        resp = self._save(client, "Ignore the cellar.")
+
+        assert resp.status_code == 403
+        client.get("/logout")
+        client.post("/login", data={"username": "boss", "password": "pass"})
+        assert client.get("/api/chat/context").get_json()["custom"] is False
+
+    def test_readonly_user_cannot_read_the_context(self, auth_client):
+        client = auth_client({"viewer": ("pass", "readonly")})
+        client.post("/login", data={"username": "viewer", "password": "pass"})
+
+        assert client.get("/api/chat/context").status_code == 403
+
+    def test_instructions_do_not_leak_into_ai_options(self, client):
+        import app as wine_app
+
+        self._save(client, "Short answers only.")
+
+        assert "chat_instructions" not in wine_app.load_options()
+
+
+class TestChatWines:
+    def _add(self, client, name, quantity, year="2020"):
+        client.post("/add", data={"name": name, "year": year, "type": "Rotwein", "quantity": str(quantity)},
+                    headers=AJAX)
+
+    def test_lists_in_stock_wines_by_name(self, client):
+        self._add(client, "Zinfandel", 2)
+        self._add(client, "amarone", 1)
+        self._add(client, "Empty Bottle", 0)
+
+        data = client.get("/api/chat/wines").get_json()
+
+        assert [w["name"] for w in data["wines"]] == ["amarone", "Zinfandel"]
+        assert data["wines"][0]["quantity"] == 1
+        assert data["wines"][0]["type"] == "Rotwein"
+
+    def test_empty_cellar_returns_empty_list(self, client):
+        assert client.get("/api/chat/wines").get_json() == {"ok": True, "wines": []}
+
+
 # ── Chat Image Upload ────────────────────────────────────────────────────────
 
 class TestChatImageUpload:

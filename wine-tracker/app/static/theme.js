@@ -116,7 +116,6 @@ document.addEventListener('click', function(e) {
 // ── Chat recording toggle ────────────────────────────────────────────────────
 function toggleChatRecording(enabled) {
   localStorage.setItem('chatRecording', enabled ? '1' : '0');
-  if (typeof _updateChatHistoryButtons === 'function') _updateChatHistoryButtons();
 }
 
 function initChatRecordingToggle() {
@@ -128,6 +127,55 @@ function initChatRecordingToggle() {
 
 function toggleChatEditWines(enabled) {
   localStorage.setItem('chatEditWines', enabled ? '1' : '0');
+}
+
+// ── Sommelier instructions (settings modal) ──────────────────────────────────
+function _chatInstructionsStatus(msg, kind) {
+  var el = document.getElementById('chatInstructionsStatus');
+  el.textContent = msg;
+  el.className = 'ai-status' + (kind ? ' ' + kind : '');
+}
+
+function _chatContextApply(data) {
+  var input = document.getElementById('chatInstructionsInput');
+  input.value = data.instructions;
+  input.maxLength = data.max_length;
+  document.getElementById('chatInstructionsResetBtn').disabled = !data.custom;
+  document.getElementById('chatContextPreview').textContent = data.system_prompt;
+  document.getElementById('chatContextEditPreview').textContent = data.edit_mode_prompt;
+}
+
+function chatContextLoad() {
+  if (!document.getElementById('chatInstructionsInput')) return;
+  fetch(_apiBase() + '/api/chat/context')
+    .then(function(r) { return r.json(); })
+    .then(function(data) { if (data.ok) _chatContextApply(data); });
+}
+
+function _chatInstructionsPost(instructions) {
+  _chatInstructionsStatus('…');
+  fetch(_apiBase() + '/api/chat/instructions', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+    body: JSON.stringify({ instructions: instructions })
+  })
+    .then(function(r) { return r.json(); })
+    .then(function(data) {
+      if (!data.ok) { _chatInstructionsStatus(T.ai_save_failed, 'error'); return; }
+      _chatContextApply(data);
+      _chatInstructionsStatus(T.ai_saved, 'ok');
+    })
+    .catch(function() { _chatInstructionsStatus(T.ai_save_failed, 'error'); });
+}
+
+function chatInstructionsSave() {
+  _chatInstructionsPost(document.getElementById('chatInstructionsInput').value);
+}
+
+function chatInstructionsReset() {
+  appConfirm(T.settings_chat_reset_confirm, { okLabel: T.btn_reset_default }).then(function(ok) {
+    if (ok) _chatInstructionsPost('');
+  });
 }
 
 // ── Settings controls (shared) ───────────────────────────────────────────────
@@ -185,6 +233,7 @@ function openModal(id) {
     updateThemeSegmented();
     updateThemeDropdown();
     initSettingsControls();
+    chatContextLoad();
   }
 }
 function closeModal(id) {

@@ -10,6 +10,8 @@ import sys
 
 from unittest.mock import patch
 
+import pytest
+
 APP_DIR = os.path.join(os.path.dirname(__file__), "..", "app")
 sys.path.insert(0, APP_DIR)
 
@@ -913,45 +915,81 @@ class TestChatPage:
         assert "DOMPurify.sanitize" in chat_js
         assert "escapeHtml(msg.content)" in chat_js
 
+    AI_OPTS = {
+        "currency": "CHF", "language": "en",
+        "ai_provider": "anthropic", "anthropic_api_key": "sk-test",
+        "anthropic_model": "claude-sonnet-4-20250514",
+        "openai_api_key": "", "openrouter_api_key": "",
+        "ollama_host": "", "ollama_model": "",
+    }
+
+    @pytest.mark.parametrize("path", ["/", "/stats", "/timeline", "/chat"])
     @patch("app.load_options")
-    def test_chat_panel_sanitizes_markdown(self, mock_opts, client):
-        """Same XSS protection in the embedded chat panel (index page)."""
-        mock_opts.return_value = {
-            "currency": "CHF", "language": "en",
-            "ai_provider": "anthropic", "anthropic_api_key": "sk-test",
-            "anthropic_model": "claude-sonnet-4-20250514",
-            "openai_api_key": "", "openrouter_api_key": "",
-            "ollama_host": "", "ollama_model": "",
-        }
-        response = client.get("/")
-        html = response.data.decode()
-        assert "dompurify" in html.lower()
-        assert "/static/chat.js" in html
+    def test_sommelier_nav_entry_links_to_the_chat_page(self, mock_opts, client, path):
+        mock_opts.return_value = self.AI_OPTS
+
+        html = client.get(path).data.decode()
+
+        assert re.search(r'<a class="nav-link[^"]*" href="/chat">', html)
+        assert '<a href="/chat" class="nav-menu-item' in html
+
+    @pytest.mark.parametrize("path", ["/", "/stats", "/timeline"])
+    @patch("app.load_options")
+    def test_other_pages_no_longer_embed_the_chat(self, mock_opts, client, path):
+        mock_opts.return_value = self.AI_OPTS
+
+        html = client.get(path).data.decode()
+
+        assert "chatMessages" not in html
+        assert "/static/chat.js" not in html
+        assert "toggleChatPanel" not in html
 
     @patch("app.load_options")
-    def test_chat_new_button_closes_history_sidebar_on_mobile(self, mock_opts, client):
-        """The 'new chat' button must close the history sidebar on narrow viewports,
-        otherwise the new (empty) chat stays hidden behind the open sidebar."""
-        mock_opts.return_value = {
-            "currency": "CHF", "language": "en",
-            "ai_provider": "anthropic", "anthropic_api_key": "sk-test",
-            "anthropic_model": "claude-sonnet-4-20250514",
-            "openai_api_key": "", "openrouter_api_key": "",
-            "ollama_host": "", "ollama_model": "",
-        }
-        response = client.get("/chat")
-        html = response.data.decode()
+    def test_chat_page_has_chat_and_wine_sidebar(self, mock_opts, client):
+        mock_opts.return_value = self.AI_OPTS
+
+        html = client.get("/chat").data.decode()
+
+        assert 'id="chatSessionListBody"' in html
+        assert 'id="sommelierWineList"' in html
+        assert 'id="sommelierWineSearch"' in html
+
+    @patch("app.load_options")
+    def test_chat_new_button_closes_sidebar_drawer(self, mock_opts, client):
+        """A new chat must close the mobile sidebar drawer, otherwise the
+        empty chat stays hidden behind it."""
+        mock_opts.return_value = self.AI_OPTS
         chat_js = client.get("/static/chat.js").data.decode()
 
-        def function_body(source, name):
-            start = source.find(f"function {name}()")
+        def function_body(name):
+            start = chat_js.find(f"function {name}()")
             assert start != -1, f"{name} not found"
-            return source[start:source.find("\n}", start)]
+            return chat_js[start:chat_js.find("\n}", start)]
 
-        assert "onChatSessionChanged()" in function_body(chat_js, "startNewChatSession")
-        hook = function_body(html, "onChatSessionChanged")
-        assert "window.innerWidth <= 768" in hook
-        assert "toggleChatSidebar" in hook
+        assert "onChatSessionChanged()" in function_body("startNewChatSession")
+        assert "closeChatSidebar()" in function_body("onChatSessionChanged")
+        assert "classList.remove('sidebar-open')" in function_body("closeChatSidebar")
+
+    @patch("app.load_options")
+    def test_settings_show_instructions_and_context(self, mock_opts, client):
+        mock_opts.return_value = self.AI_OPTS
+
+        html = client.get("/chat").data.decode()
+
+        assert 'id="chatInstructionsInput"' in html
+        assert 'id="chatContextPreview"' in html
+
+    @patch("app.load_options")
+    def test_readonly_settings_hide_instructions_and_context(self, mock_opts, auth_client):
+        mock_opts.return_value = self.AI_OPTS
+        client = auth_client({"viewer": ("pass", "readonly")})
+        client.post("/login", data={"username": "viewer", "password": "pass"})
+
+        html = client.get("/chat").data.decode()
+
+        assert 'id="chatRecordingToggle"' in html
+        assert 'id="chatInstructionsInput"' not in html
+        assert 'id="chatContextPreview"' not in html
 
 
 # ── Authentication ────────────────────────────────────────────────────────────

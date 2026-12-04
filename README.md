@@ -67,9 +67,11 @@ with its own logins.
 - Vivino ID management: view, edit and test the wine link in the edit modal
 - Reload missing data: re-analyze incomplete wines via AI or Vivino; with a
   Vivino ID set, exactly that wine is loaded and the ID is never overwritten
-- AI sommelier chat with full cellar CRUD: ask about your cellar, upload label
-  photos, add, edit and delete wines from the conversation, with persistent
-  chat history
+- AI sommelier on its own page with full cellar CRUD: chats and the wines in
+  stock in a sidebar, ask about your cellar, upload label photos, add, edit
+  and delete wines from the conversation, with persistent chat history
+- Transparent AI context: Settings > Sommelier shows the full text sent to
+  the AI provider and lets you edit the instructions that shape the answers
 - Maturity graph as an AI-generated bell curve (Youth, Maturity, Peak, Decline)
 - Taste profile and food pairings as body/tannin/acidity/sweetness bars with
   matching dishes

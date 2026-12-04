@@ -370,7 +370,6 @@ header {
   .search-wrap input { font-size: .8rem; }
   .filter-btn { height: 30px; width: 30px; }
   .theme-toggle { height: 30px; width: 30px; }
-  .chat-header-actions .chat-header-btn { height: 30px; width: 30px; }
   .nav-hamburger { display: none; }
 
   /* Bottom Tab Bar */
@@ -1303,6 +1302,17 @@ textarea { resize: vertical; min-height: 70px; font-family: inherit; }
   font-family: monospace; font-size: .85rem;
 }
 
+.chat-instructions-input { min-height: 180px; font-size: .85rem; line-height: 1.45; }
+.chat-instructions-input + .ai-actions { margin-top: .5rem; }
+.chat-context-preview {
+  max-height: 260px; overflow: auto; padding: .75rem;
+  background: var(--bg); border: 1px solid var(--border); border-radius: 8px;
+  font-family: monospace; font-size: .75rem; line-height: 1.45; color: var(--text);
+  white-space: pre-wrap; overflow-wrap: anywhere;
+}
+.chat-context-edit { margin-top: .75rem; }
+.chat-context-edit summary { font-size: .8rem; color: var(--muted); cursor: pointer; }
+.chat-context-edit .chat-context-preview { margin-top: .5rem; }
 .ai-status { font-size: .8rem; line-height: 1.35; color: var(--muted); overflow-wrap: anywhere; }
 .ai-status:not(:empty) { margin-top: .5rem; }
 .ai-status.error { color: var(--danger); }
@@ -1995,74 +2005,157 @@ a.wine-list-link { text-decoration: none; color: inherit; transition: background
 .theme-dropdown-item .dd-check { margin-left: auto; color: var(--gold); font-size: 1.1rem; }
 
 
-/* ── No-Scroll Lock (Chat Panel open) ────────────────────────────────────────── */
-body.no-scroll { overflow: hidden; }
+/* ── Sommelier page ──────────────────────────────────────────────────────────── */
+body.chat-page { overflow: hidden; }
 
-/* ── Wine Chat ───────────────────────────────────────────────────────────────── */
-.chat-toggle.active { color: var(--accent); border-color: var(--accent); }
+/* --kb-inset: JS-controlled keyboard compensation. Standalone pages measure
+   the real keyboard height via visualViewport; inside the HA Ingress iframe
+   keyboard events do not propagate, so chat.html falls back to an estimated
+   height on input focus and back to 0 on blur, and we transition the page's
+   bottom offset smoothly. */
+:root { --kb-inset: 0px; }
 
-.chat-panel {
-  position: fixed;
-  bottom: 1.5rem;
-  right: 1.5rem;
-  width: 440px;
-  height: 70vh;
-  background: var(--surface);
-  border-radius: var(--radius);
-  box-shadow: 0 8px 24px rgba(0,0,0,.4);
-  z-index: 160;
+.sommelier {
+  position: fixed; top: 56px; left: 0; right: 0; bottom: var(--kb-inset);
   display: flex;
-  flex-direction: column;
-  opacity: 0;
-  transform: translateY(20px) scale(0.95);
-  pointer-events: none;
-  transition: opacity .25s, transform .25s;
+  transition: bottom .25s ease;
 }
-.chat-panel.open {
-  opacity: 1;
-  transform: translateY(0) scale(1);
-  pointer-events: auto;
+.sommelier-sidebar {
+  width: 320px; flex-shrink: 0;
+  display: flex; flex-direction: column;
+  background: var(--surface); border-right: 1px solid var(--border);
+}
+.sommelier-new {
+  display: flex; align-items: center; justify-content: center; gap: .5rem;
+  width: auto; margin: 1rem 1rem .5rem; flex-shrink: 0;
+}
+.sommelier-tabs { padding: 0 1rem; }
+.sommelier-tabs .settings-tab { flex: 1; justify-content: center; }
+.sommelier-count { font-size: .75rem; font-weight: 500; color: var(--muted); }
+.sommelier-pane { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.sommelier-pane[hidden] { display: none; }
+.sommelier-pane .search-wrap { width: auto; height: 38px; margin: .75rem .75rem 0; }
+.sommelier-list {
+  flex: 1; overflow-y: auto; padding: .5rem;
+  display: flex; flex-direction: column; gap: .25rem;
+}
+.sommelier-empty {
+  padding: 1.5rem 1rem; text-align: center;
+  color: var(--muted); font-size: .85rem; line-height: 1.5;
 }
 
-.chat-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: .75rem 1rem;
-  min-height: 50px; box-sizing: border-box;
-  background: var(--accent);
-  color: var(--on-accent);
-  border-radius: var(--radius) var(--radius) 0 0;
-  font-weight: 600;
-  font-size: .95rem;
-}
-.chat-header .lucide { margin-right: .4rem; }
-.chat-close {
-  background: none;
-  border: none;
-  color: var(--on-accent);
-  font-size: 1.5rem;
-  cursor: pointer;
-  line-height: 1;
-  padding: 0 .25rem;
-  opacity: .8;
-  transition: opacity .15s;
+.sommelier-wine { display: flex; align-items: center; gap: .25rem; }
+.sommelier-wine-main {
+  flex: 1; min-width: 0;
+  display: flex; align-items: center; gap: .75rem;
+  padding: .5rem; background: none; border: none; border-radius: 8px;
+  color: var(--text); text-align: left; cursor: pointer;
+  transition: background .15s;
 }
 @media (hover: hover) {
-  .chat-close:hover { opacity: 1; }
+  .sommelier-wine-main:hover { background: color-mix(in srgb, var(--accent) 10%, transparent); }
+}
+.sommelier-wine-thumb {
+  display: flex; align-items: center; justify-content: center;
+  width: 32px; height: 40px; flex-shrink: 0;
+  border-radius: 6px; object-fit: cover;
+  background: var(--empty); color: var(--muted); font-size: 1rem;
+}
+.sommelier-wine-info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: .25rem; }
+.sommelier-wine-name {
+  font-size: .85rem; font-weight: 600;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.sommelier-wine-detail {
+  display: flex; align-items: center; gap: .5rem;
+  font-size: .75rem; color: var(--muted);
+}
+.sommelier-wine-detail > span:last-child {
+  min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.sommelier-wine-detail .type-dot { width: 8px; height: 8px; margin: 0; flex-shrink: 0; }
+.sommelier-wine-qty { font-size: .75rem; font-weight: 700; color: var(--gold); flex-shrink: 0; }
+
+.sommelier-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.sommelier-messages {
+  flex: 1; overflow-y: auto; padding: 1.5rem 1.5rem 1rem;
+  display: flex; flex-direction: column; gap: .75rem;
+}
+.sommelier-messages > * { width: 100%; max-width: 800px; margin-left: auto; margin-right: auto; }
+.sommelier-composer { padding: .5rem 1.5rem 1rem; }
+.sommelier-composer-inner { max-width: 800px; margin: 0 auto; }
+.sommelier-composer .chat-input-row {
+  align-items: flex-end; padding: .5rem;
+  background: var(--surface); border: 1px solid var(--border);
+  border-radius: var(--radius); transition: border-color .2s;
+}
+.sommelier-composer .chat-input-row:focus-within { border-color: var(--accent); }
+.sommelier-composer textarea {
+  flex: 1; min-height: 38px; max-height: 160px; padding: .5rem;
+  background: transparent; border: none; border-radius: 0;
+  line-height: 1.45; resize: none; overflow-y: hidden;
+}
+.sommelier-composer textarea:focus-visible { box-shadow: none; }
+.sommelier-context {
+  margin-top: .5rem; text-align: center;
+  font-size: .75rem; color: var(--muted);
+}
+.sommelier-context-link {
+  padding: 0; background: none; border: none;
+  font-size: inherit; color: inherit; text-decoration: underline; cursor: pointer;
+  transition: color .15s;
+}
+@media (hover: hover) {
+  .sommelier-context-link:hover { color: var(--text); }
 }
 
-.chat-messages {
-  flex: 1;
-  overflow-y: auto;
-  padding: .75rem;
-  min-height: 280px;
-  display: flex;
-  flex-direction: column;
-  gap: .5rem;
-  background: var(--bg);
+.sommelier-welcome-logo { width: 56px; height: 56px; opacity: .7; }
+.sommelier-suggestions {
+  display: flex; flex-wrap: wrap; justify-content: center; gap: .5rem;
+  margin-top: 1rem;
+}
+.sommelier-suggestion {
+  padding: .5rem 1rem; border-radius: 999px;
+  background: var(--surface); border: 1px solid var(--border);
+  color: var(--text); font-size: .85rem; cursor: pointer;
+  transition: border-color .2s, background .2s;
+}
+@media (hover: hover) {
+  .sommelier-suggestion:hover { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, transparent); }
 }
 
+.sommelier-sidebar-toggle, .sommelier-backdrop { display: none; }
+
+@media (max-width: 768px) {
+  .sommelier-sidebar-toggle { display: flex; }
+  .sommelier-sidebar {
+    position: absolute; top: 0; bottom: 0; left: 0; z-index: 10;
+    width: min(320px, 85vw);
+    transform: translateX(-100%); visibility: hidden;
+    transition: transform .25s, visibility 0s .25s;
+  }
+  .sommelier.sidebar-open .sommelier-sidebar {
+    transform: none; visibility: visible;
+    transition: transform .25s;
+    box-shadow: 4px 0 16px rgba(0,0,0,.2);
+  }
+  .sommelier.sidebar-open .sommelier-backdrop {
+    display: block; position: absolute; inset: 0; z-index: 9;
+    background: var(--overlay-soft);
+  }
+  .sommelier-messages { padding: 1rem .75rem; }
+  .sommelier-composer { padding: .5rem .75rem .75rem; }
+}
+
+@media (max-width: 600px) {
+  .sommelier { bottom: calc(56px + env(safe-area-inset-bottom, 20px) + var(--kb-inset)); }
+  body.embedded .sommelier { bottom: calc(56px + var(--kb-inset)); }
+  /* Keyboard covers the tab bar when open - that's fine, the input is the
+     thing that must stay visible. */
+  body.chat-page .bottom-tab-bar { position: fixed; bottom: 0; }
+}
+
+/* ── Chat messages ───────────────────────────────────────────────────────────── */
 .chat-welcome {
   display: flex;
   flex-direction: column;
@@ -2100,6 +2193,7 @@ body.no-scroll { overflow: hidden; }
   background: var(--empty);
   color: var(--text);
   border-bottom-left-radius: 4px;
+  white-space: normal;
 }
 
 /* Markdown inside assistant bubbles */
@@ -2131,33 +2225,6 @@ body.no-scroll { overflow: hidden; }
   30% { opacity: 1; transform: translateY(-4px); }
 }
 
-.chat-input-wrap {
-  display: block;
-  padding: .6rem .75rem;
-  border-top: 1px solid var(--border);
-  background: var(--surface);
-  border-radius: 0 0 var(--radius) var(--radius);
-}
-.chat-input-wrap .chat-input-row {
-  display: flex;
-  align-items: center;
-  gap: .5rem;
-}
-.chat-input-wrap input[type="text"] {
-  flex: 1;
-  padding: .55rem .75rem;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  background: var(--bg);
-  color: var(--text);
-  font-size: .9rem;
-  font-family: inherit;
-  height: 38px;
-  box-sizing: border-box;
-  transition: border-color .2s;
-}
-.chat-input-wrap input[type="text"]:focus { border-color: var(--accent); }
-
 .chat-send {
   display: flex;
   align-items: center;
@@ -2179,89 +2246,11 @@ body.no-scroll { overflow: hidden; }
 .chat-send:active { transform: scale(0.9); }
 .chat-send:disabled { opacity: .5; cursor: not-allowed; }
 
-/* ── Chat Responsive ─────────────────────────────────────────────────────────── */
-@media (max-width: 500px) {
-  .chat-panel {
-    inset: 0;
-    width: 100%;
-    max-height: 100dvh;
-    height: 100dvh;
-    border-radius: 0;
-  }
-  .chat-panel.open { transform: none; }
-  .chat-messages { flex: 1; max-height: none; }
-  .chat-input-wrap { border-radius: 0; }
-}
-
-/* ── Chat Full Page (mobile /chat route) ─────────────────────────────────────── */
-body.chat-page { overflow: hidden; }
-body.chat-page .grid { display: none; }
-
-/* --kb-inset: JS-controlled keyboard compensation. Standalone pages measure
-   the real keyboard height via visualViewport; inside the HA Ingress iframe
-   keyboard events do not propagate, so chat.html falls back to an estimated
-   height on input focus and back to 0 on blur, and we transition the chat
-   panel's bottom offset smoothly. */
-:root { --kb-inset: 0px; }
-
-body.embedded .chat-fullpage { bottom: calc(56px + var(--kb-inset)); }
-
-.chat-fullpage {
-  position: fixed;
-  top: 56px;
-  bottom: calc(56px + env(safe-area-inset-bottom, 20px) + var(--kb-inset));
-  left: 0;
-  right: 0;
-  display: flex;
-  flex-direction: column;
-  max-width: 800px;
-  margin: 0 auto;
-  transition: bottom .25s ease;
-}
-
-@media (max-width: 600px) {
-  body.chat-page .bottom-tab-bar {
-    /* Keyboard covers the tab bar when open - that's fine, the input is the
-       thing that must stay visible. */
-    position: fixed;
-    bottom: 0;
-  }
-}
-
-.chat-fullpage-messages {
-  flex: 1;
-  overflow-y: auto;
-  padding: .75rem;
-  display: flex;
-  flex-direction: column;
-  gap: .5rem;
-}
-
-.chat-fullpage-input {
-  padding: .75rem;
-  border-top: 1px solid var(--border);
-  background: var(--bg);
-}
 .chat-input-row {
   display: flex;
   align-items: center;
   gap: .5rem;
 }
-
-.chat-fullpage-input input {
-  flex: 1;
-  padding: .55rem .75rem;
-  height: 38px;
-  box-sizing: border-box;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  background: var(--bg);
-  color: var(--text);
-  font-size: .9rem;
-  transition: border-color .2s;
-}
-
-.chat-fullpage-input input:focus { border-color: var(--accent); }
 
 /* ── Chat Image Upload ──────────────────────────────────────────────────────── */
 .chat-upload-btn {
@@ -2313,78 +2302,20 @@ body.embedded .chat-fullpage { bottom: calc(56px + var(--kb-inset)); }
 }
 .chat-wine-deleted .lucide { font-size: 1.1rem; }
 
-/* ── Chat Header Buttons ─────────────────────────────────────────────────────── */
-.chat-header-btn {
-  display: inline-flex; align-items: center; justify-content: center;
-  width: 34px; height: 34px; padding: 0;
-  background: none;
-  border: none;
-  color: var(--on-accent);
-  font-size: 1.1rem;
-  cursor: pointer;
-  opacity: .8;
-  transition: opacity .15s;
-  line-height: 1;
-}
-@media (hover: hover) {
-  .chat-header-btn:hover { opacity: 1; }
-}
-
-/* ── Chat Session List (Flyover panel overlay) ──────────────────────────────── */
-.chat-session-list {
-  position: absolute;
-  top: 0; left: 0; right: 0; bottom: 0;
-  background: var(--surface);
-  z-index: 5;
-  display: flex;
-  flex-direction: column;
-  border-radius: var(--radius);
-}
-.chat-session-list-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: .75rem 1rem;
-  min-height: 50px; box-sizing: border-box;
-  background: var(--accent);
-  color: var(--on-accent);
-  border-radius: var(--radius) var(--radius) 0 0;
-  font-weight: 600;
-  font-size: .95rem;
-}
-/* .chat-session-list-body is defined below with chat-session-item */
-
-/* ── Chat Session Item (shared by flyover and full page) ───────────────────── */
-.chat-session-list-body {
-  flex: 1;
-  overflow-y: auto;
-  display: flex;
-  flex-direction: column;
-  gap: 0;
-  padding: 0;
-}
+/* ── Chat session list ──────────────────────────────────────────────────────── */
 .chat-session-item {
   display: flex;
   align-items: center;
-  gap: .75rem;
-  padding: .75rem .75rem;
-  background: none;
-  border-radius: 0;
-  border-bottom: 1px solid var(--border);
+  gap: .5rem;
+  padding: .5rem .25rem .5rem .75rem;
+  border-radius: 8px;
   cursor: pointer;
   transition: background .15s;
 }
 @media (hover: hover) {
-  .chat-session-item:hover { background: var(--empty); }
+  .chat-session-item:hover { background: color-mix(in srgb, var(--accent) 10%, transparent); }
 }
 .chat-session-item.active { background: color-mix(in srgb, var(--accent) 12%, transparent); }
-.chat-session-item-icon {
-  font-size: .95rem;
-  color: var(--accent);
-  width: 20px;
-  text-align: center;
-  flex-shrink: 0;
-}
 .chat-session-item-info { flex: 1; min-width: 0; }
 .chat-session-item-title {
   font-size: .85rem;
@@ -2413,88 +2344,6 @@ body.embedded .chat-fullpage { bottom: calc(56px + var(--kb-inset)); }
 }
 @media (hover: hover) {
   .chat-session-delete:hover { opacity: 1; color: var(--danger); }
-}
-
-/* ── Chat Fullpage Sidebar ──────────────────────────────────────────────────── */
-.chat-fullpage {
-  flex-direction: row;
-}
-.chat-fullpage-main {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-}
-.chat-fullpage-sidebar {
-  width: 260px;
-  border-right: 1px solid var(--border);
-  background: var(--surface);
-  display: none;
-  flex-direction: column;
-  flex-shrink: 0;
-}
-.chat-fullpage-sidebar.open { display: flex; }
-.chat-sidebar-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: .75rem 1rem;
-  font-weight: 600;
-  font-size: .9rem;
-  border-bottom: 1px solid var(--border);
-  color: var(--text);
-}
-.chat-sidebar-header .chat-header-btn {
-  color: var(--accent);
-  width: 28px;
-  height: 28px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  padding: 0;
-}
-.chat-sidebar-close { display: none; }
-.chat-sidebar-body {
-  flex: 1;
-  overflow-y: auto;
-}
-.chat-fullpage-toolbar {
-  display: none;
-  padding: .5rem .75rem;
-  gap: .5rem;
-  border-bottom: 1px solid var(--border);
-  background: var(--surface);
-}
-.chat-fullpage-toolbar .chat-header-btn { color: var(--accent); }
-.chat-header-actions {
-  display: none;
-  align-items: center;
-  gap: .5rem;
-}
-.chat-header-actions .chat-header-btn {
-  background: none; border: 1px solid var(--border); color: var(--muted);
-  height: 34px; width: 34px; border-radius: 8px; cursor: pointer;
-  font-size: 1.1rem; display: flex; align-items: center; justify-content: center;
-  transition: color .2s, border-color .2s; flex-shrink: 0;
-}
-@media (hover: hover) {
-  .chat-header-actions .chat-header-btn:hover { color: var(--text); border-color: var(--text); }
-}
-
-@media (max-width: 768px) {
-  .chat-fullpage-sidebar { display: none !important; }
-  .chat-fullpage-sidebar.open {
-    display: flex !important;
-    position: absolute;
-    top: 0; left: 0; bottom: 0;
-    z-index: 10;
-    width: 280px;
-    box-shadow: 4px 0 16px rgba(0,0,0,.2);
-  }
-  .chat-fullpage-toolbar { display: none !important; }
-  .chat-header-actions { display: flex; }
-  .chat-header-actions .chat-header-btn { height: 30px; width: 30px; font-size: 1rem; }
-  .chat-sidebar-close { display: inline-flex; }
 }
 
 /* ══════════════════════════════════════════════════════════════════════════

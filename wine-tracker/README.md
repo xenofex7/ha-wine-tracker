@@ -17,7 +17,8 @@ wines with ratings and pricing, or type everything in yourself.
   Ollama, MiniMax, Mistral)
 - Vivino search with direct import and a regional fallback chain for
   country-specific labels
-- AI sommelier chat with image upload, persistent history and full cellar CRUD
+- AI sommelier page with image upload, persistent history, full cellar CRUD
+  and editable AI instructions
 - Maturity graph, taste profile and food pairings, auto-filled on every AI add
 - Cellar view modes: Cards, List, Grid and a sortable Table view
 - Advanced filter with AND-combined conditions over every field, saved as
