@@ -164,11 +164,6 @@
           </div>
           <div class="settings-row-control">
             <textarea id="chatInstructionsInput" class="chat-instructions-input" rows="10" spellcheck="false" aria-label="{{ t.settings_chat_instructions }}"></textarea>
-            <div class="ai-actions">
-              <button type="button" class="btn-submit ai-action-btn" onclick="chatInstructionsSave()">{{ t.btn_save_settings }}</button>
-              <button type="button" class="btn-cancel ai-action-btn" id="chatInstructionsResetBtn" onclick="chatInstructionsReset()">{{ t.btn_reset_default }}</button>
-            </div>
-            <div id="chatInstructionsStatus" class="ai-status" role="status" aria-live="polite"></div>
           </div>
         </div>
         <div class="settings-row settings-row--top">
@@ -182,6 +177,16 @@
               <summary>{{ t.settings_chat_context_edit }}</summary>
               <pre class="chat-context-preview" id="chatContextEditPreview" tabindex="0"></pre>
             </details>
+          </div>
+        </div>
+        <div class="settings-row">
+          <div class="settings-row-label"></div>
+          <div class="settings-row-control">
+            <div class="ai-actions">
+              <button type="button" class="btn-submit ai-action-btn" onclick="chatInstructionsSave()">{{ t.btn_save_settings }}</button>
+              <button type="button" class="btn-cancel ai-action-btn" id="chatInstructionsResetBtn" onclick="chatInstructionsReset()">{{ t.btn_reset_default }}</button>
+            </div>
+            <div id="chatInstructionsStatus" class="ai-status" role="status" aria-live="polite"></div>
           </div>
         </div>
         {% endif %}

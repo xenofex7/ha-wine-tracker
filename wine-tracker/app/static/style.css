@@ -1303,7 +1303,6 @@ textarea { resize: vertical; min-height: 70px; font-family: inherit; }
 }
 
 .chat-instructions-input { min-height: 180px; font-size: .85rem; line-height: 1.45; }
-.chat-instructions-input + .ai-actions { margin-top: .5rem; }
 .chat-context-preview {
   max-height: 260px; overflow: auto; padding: .75rem;
   background: var(--bg); border: 1px solid var(--border); border-radius: 8px;
