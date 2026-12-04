@@ -243,6 +243,7 @@ function openModal(id) {
     updateThemeDropdown();
     initSettingsControls();
     chatContextLoad();
+    aiBackfillLoad();
   }
 }
 function closeModal(id) {
@@ -602,6 +603,18 @@ function _aiBackfillStatus(key, kind, done, total, detail) {
   el.className = 'ai-status' + (kind ? ' ' + kind : '');
 }
 
+function aiBackfillLoad() {
+  var btn = document.getElementById('aiBackfillBtn');
+  if (!btn) return;
+  fetch(_apiBase() + '/api/enrich-wine/pending')
+    .then(function(r) { return r.json(); })
+    .then(function(data) {
+      var total = data.ids.length;
+      btn.disabled = !total;
+      _aiBackfillStatus(total ? 'ai_backfill_pending' : 'ai_backfill_none', total ? '' : 'ok', 0, total);
+    });
+}
+
 function aiBackfillStart() {
   fetch(_apiBase() + '/api/enrich-wine/pending')
     .then(function(r) { return r.json(); })
@@ -617,7 +630,7 @@ function aiBackfillStart() {
 function _aiBackfillNext(ids, index, filled) {
   var btn = document.getElementById('aiBackfillBtn');
   if (index === ids.length) {
-    btn.disabled = false;
+    btn.disabled = filled === ids.length;
     _aiBackfillStatus('ai_backfill_done', 'ok', filled, ids.length);
     return;
   }

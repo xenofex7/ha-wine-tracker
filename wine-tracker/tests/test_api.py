@@ -472,6 +472,15 @@ class TestEnrichPending:
         assert "'/api/enrich-wine/pending'" in theme_js
         assert "'/api/enrich-wine/' + ids[index]" in theme_js
 
+    def test_opening_the_settings_shows_the_pending_count(self, client):
+        theme_js = client.get("/static/theme.js").data.decode()
+        open_modal = theme_js[theme_js.index("function openModal(id)"):theme_js.index("function closeModal(id)")]
+
+        assert "aiBackfillLoad();" in open_modal
+        assert "'ai_backfill_pending'" in theme_js
+        for lang, texts in wine_app.TRANSLATIONS.items():
+            assert "{total}" in texts["ai_backfill_pending"], lang
+
     def test_settings_hide_the_backfill_without_ai_provider(self, client):
         assert "aiBackfillStart()" not in client.get("/").data.decode()
 
