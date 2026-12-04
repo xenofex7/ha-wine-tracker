@@ -154,6 +154,7 @@ def _build_readme(manifest: dict) -> str:
 | `action` | string | `added`, `consumed`, `restocked`, `removed`, or `chat` |
 | `quantity` | integer | Number of bottles involved |
 | `timestamp` | string | ISO 8601 timestamp |
+| `wine_name` | string | Name snapshot taken when the wine was deleted (its `wine_id` is then no longer in wines.json); empty for wines that were never deleted |
 
 ---
 
@@ -192,8 +193,10 @@ def build_export_zip(db, upload_dir: str, app_version: str = "") -> bytes:
     wines = [_row_to_dict(r) for r in wine_rows]
 
     try:
+        timeline_cols = {r[1] for r in db.execute("PRAGMA table_info(timeline)")}
+        name_col = "wine_name" if "wine_name" in timeline_cols else "NULL AS wine_name"
         timeline_rows = db.execute(
-            "SELECT wine_id, action, quantity, timestamp FROM timeline ORDER BY id"
+            f"SELECT wine_id, action, quantity, timestamp, {name_col} FROM timeline ORDER BY id"
         ).fetchall()
         timeline = [dict(r) for r in timeline_rows]
     except Exception:
@@ -535,25 +538,35 @@ def apply_import(parsed: dict, matches: list[dict], db, upload_dir: str,
                 id_map[orig_id] = cur.lastrowid
             inserted += 1
 
-    # Timeline is best-effort: only replay entries for wines that were freshly
-    # inserted. Existing wines keep their current timeline untouched.
     timeline_entries = parsed.get("timeline") or []
+    known_deleted_entries = {
+        tuple(r) for r in db.execute(
+            "SELECT wine_name, action, timestamp FROM timeline WHERE wine_name IS NOT NULL"
+        )
+    }
+    lowest_wine_id = db.execute("SELECT MIN(wine_id) FROM timeline").fetchone()[0] or 0
+    next_deleted_wine_id = min(lowest_wine_id, 0) - 1
+    deleted_wine_ids: dict = {}
     for entry in timeline_entries:
         orig = entry.get("wine_id")
         new_id = id_map.get(orig)
+        wine_name = entry.get("wine_name")
+        action = entry.get("action") or "added"
+        timestamp = entry.get("timestamp") or datetime.now().isoformat()
         if new_id is None:
-            continue
-        # Skip if this new_id already has any timeline (we only seed fresh ones)
-        has_any = db.execute(
+            if not wine_name or (wine_name, action, timestamp) in known_deleted_entries:
+                continue
+            if orig not in deleted_wine_ids:
+                deleted_wine_ids[orig] = next_deleted_wine_id
+                next_deleted_wine_id -= 1
+            new_id = deleted_wine_ids[orig]
+        elif db.execute(
             "SELECT 1 FROM timeline WHERE wine_id=? LIMIT 1", (new_id,)
-        ).fetchone()
-        if has_any:
+        ).fetchone():
             continue
         db.execute(
-            "INSERT INTO timeline (wine_id, action, quantity, timestamp) VALUES (?,?,?,?)",
-            (new_id, entry.get("action") or "added",
-             _coerce_int(entry.get("quantity")) or 1,
-             entry.get("timestamp") or datetime.now().isoformat()),
+            "INSERT INTO timeline (wine_id, action, quantity, timestamp, wine_name) VALUES (?,?,?,?,?)",
+            (new_id, action, _coerce_int(entry.get("quantity")) or 1, timestamp, wine_name),
         )
 
     db.commit()
