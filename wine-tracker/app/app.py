@@ -78,37 +78,35 @@ AI_SETTING_KEYS = {
 }
 
 
+DEFAULT_OPTIONS = {
+    "currency": "CHF",
+    "language": "de",
+    "chat_model": "",
+    "ai_provider": "none",
+    "anthropic_api_key": "",
+    "anthropic_model": "claude-opus-4-8",
+    "openai_api_key": "",
+    "openai_model": "gpt-5.5",
+    "openrouter_api_key": "",
+    "openrouter_model": "anthropic/claude-opus-4.8",
+    "ollama_host": "http://localhost:11434",
+    "ollama_model": "llama3.2-vision",
+    "minimax_api_key": "",
+    "minimax_model": "MiniMax-M3",
+    "mistral_api_key": "",
+    "mistral_model": "mistral-medium-latest",
+    "openai_compatible_base_url": "",
+    "openai_compatible_api_key": "",
+    "openai_compatible_model": "",
+}
+
+
 def load_options():
     """Read HA add-on options with sensible defaults."""
-    defaults = {
-        "currency": "CHF",
-        "language": "de",
-        "chat_model": "",
-        "ai_provider": "none",
-        "anthropic_api_key": "",
-        "anthropic_model": "claude-opus-4-8",
-        "openai_api_key": "",
-        "openai_model": "gpt-5.5",
-        "openrouter_api_key": "",
-        "openrouter_model": "anthropic/claude-opus-4.8",
-        "ollama_host": "http://localhost:11434",
-        "ollama_model": "llama3.2-vision",
-        "minimax_api_key": "",
-        "minimax_model": "MiniMax-M3",
-        "mistral_api_key": "",
-        "mistral_model": "mistral-medium-latest",
-        "openai_compatible_base_url": "",
-        "openai_compatible_api_key": "",
-        "openai_compatible_model": "",
-    }
-    provider_explicit = False
-    try:
-        with open(OPTIONS_PATH, "r") as f:
-            opts = json.load(f)
-        defaults.update(opts)
-        provider_explicit = "ai_provider" in opts
-    except (FileNotFoundError, json.JSONDecodeError):
-        pass
+    defaults = dict(DEFAULT_OPTIONS)
+    opts = _read_options_file() or {}
+    defaults.update(opts)
+    provider_explicit = "ai_provider" in opts
 
     # ENV variables override options.json (for standalone Docker deployment)
     env_map = {
@@ -158,6 +156,105 @@ def load_options():
             and defaults.get("anthropic_api_key", "").strip()):
         defaults["ai_provider"] = "anthropic"
     return defaults
+
+SUPERVISOR_INFO_URL = "http://supervisor/addons/self/info"
+S6_SUPERVISOR_TOKEN_PATH = "/run/s6/container_environment/SUPERVISOR_TOKEN"
+HA_OPTIONS_MIGRATED_KEY = "ha_options_migrated"
+
+
+def _supervisor_token():
+    """Supervisor API token; s6-overlay keeps it out of the CMD environment."""
+    token = os.environ.get("SUPERVISOR_TOKEN")
+    if token:
+        return token
+    try:
+        with open(S6_SUPERVISOR_TOKEN_PATH) as f:
+            return f.read().strip() or None
+    except OSError:
+        return None
+
+
+def _read_supervisor_options():
+    """Add-on options as stored by the Supervisor, or None when unreachable.
+
+    Unlike options.json this still contains values of options that were
+    removed from the add-on schema.
+    """
+    token = _supervisor_token()
+    if not token:
+        return None
+    import requests as req
+    try:
+        resp = req.get(SUPERVISOR_INFO_URL,
+                       headers={"Authorization": f"Bearer {token}"}, timeout=10)
+        resp.raise_for_status()
+        return resp.json()["data"]["options"]
+    except (req.RequestException, ValueError, KeyError, TypeError) as e:
+        print(f"[MIGRATION] Supervisor options not readable: {type(e).__name__}")
+        return None
+
+
+def _read_options_file():
+    try:
+        with open(OPTIONS_PATH, "r") as f:
+            return json.load(f)
+    except (FileNotFoundError, json.JSONDecodeError):
+        return None
+
+
+def _ai_values(options):
+    """Non-empty AI settings of an options dict, as stripped strings."""
+    values = {}
+    for key in AI_SETTING_KEYS:
+        value = str((options or {}).get(key) or "").strip()
+        if value:
+            values[key] = value
+    return values
+
+
+def migrate_ha_ai_options():
+    """Copy AI settings from the HA add-on options into app_settings.
+
+    Runs on every start while options.json still carries AI options, and one
+    last time from the Supervisor's stored options once they are gone from the
+    add-on schema. In-app values are never overwritten. Unchanged defaults are
+    not copied so they keep following the app defaults; ai_provider is always
+    copied because an explicit "none" must keep disabling the Anthropic
+    auto-detection.
+    """
+    with sqlite3.connect(DB_PATH) as db:
+        stored = dict(db.execute("SELECT key, value FROM app_settings").fetchall())
+        if HA_OPTIONS_MIGRATED_KEY in stored:
+            return
+        file_values = _ai_values(_read_options_file())
+        supervisor_opts = _read_supervisor_options()
+        if not file_values and supervisor_opts is None:
+            return
+        supervisor_values = _ai_values(supervisor_opts)
+        ha_values = {**supervisor_values, **file_values}
+        copied, kept = [], []
+        for key in sorted(ha_values):
+            if key != "ai_provider" and ha_values[key] == DEFAULT_OPTIONS[key]:
+                continue
+            if stored.get(key):
+                kept.append(key)
+                continue
+            db.execute("INSERT INTO app_settings (key, value) VALUES (?, ?)", (key, ha_values[key]))
+            copied.append(key)
+        final = not file_values
+        if final:
+            db.execute(
+                "INSERT INTO app_settings (key, value) VALUES (?, ?)",
+                (HA_OPTIONS_MIGRATED_KEY, datetime.now().isoformat()),
+            )
+    print(
+        "[MIGRATION] HA add-on AI options -> app settings: "
+        f"options.json={len(file_values)} values, "
+        f"supervisor={len(supervisor_values) if supervisor_opts is not None else 'unavailable'}"
+        f"{' values' if supervisor_opts is not None else ''}, "
+        f"copied={copied}, kept_in_app={kept}, final={final}"
+    )
+
 
 def _is_ai_configured(opts):
     """Check if the selected AI provider is properly configured."""
@@ -3258,6 +3355,7 @@ def cleanup_orphan_uploads(max_age_hours=24):
 if __name__ == "__main__":
     from waitress import serve
     init_db()
+    migrate_ha_ai_options()
     cleanup_orphan_uploads()
     # Production WSGI server: multi-threaded so long AI calls (up to 120s)
     # don't block other requests; single process keeps SQLite happy.
