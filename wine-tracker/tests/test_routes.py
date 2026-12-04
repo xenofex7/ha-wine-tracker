@@ -890,8 +890,8 @@ class TestChatPage:
         }
         response = client.get("/chat")
         html = response.data.decode()
-        assert "openWineById(" in html
         assert 'id="viewModal"' in html
+        assert "openWineById(" in client.get("/static/chat.js").data.decode()
 
     @patch("app.load_options")
     def test_chat_page_sanitizes_markdown(self, mock_opts, client):
@@ -907,8 +907,10 @@ class TestChatPage:
         response = client.get("/chat")
         html = response.data.decode()
         assert "dompurify" in html.lower()
-        assert "DOMPurify.sanitize" in html
-        assert "escapeHtmlChat(msg.content)" in html
+        assert "/static/chat.js" in html
+        chat_js = client.get("/static/chat.js").data.decode()
+        assert "DOMPurify.sanitize" in chat_js
+        assert "escapeHtml(msg.content)" in chat_js
 
     @patch("app.load_options")
     def test_chat_panel_sanitizes_markdown(self, mock_opts, client):
@@ -923,8 +925,7 @@ class TestChatPage:
         response = client.get("/")
         html = response.data.decode()
         assert "dompurify" in html.lower()
-        assert "DOMPurify.sanitize" in html
-        assert "escapeHtmlChat(msg.content)" in html
+        assert "/static/chat.js" in html
 
     @patch("app.load_options")
     def test_chat_new_button_closes_history_sidebar_on_mobile(self, mock_opts, client):
@@ -939,14 +940,17 @@ class TestChatPage:
         }
         response = client.get("/chat")
         html = response.data.decode()
-        # Locate the startNewChatSession function body
-        start = html.find("function startNewChatSession()")
-        assert start != -1, "startNewChatSession function not found in chat.html"
-        end = html.find("}", start)
-        body = html[start:end]
-        # It must contain the same mobile-close idiom used by loadChatSession
-        assert "window.innerWidth <= 768" in body
-        assert "toggleChatSidebar" in body
+        chat_js = client.get("/static/chat.js").data.decode()
+
+        def function_body(source, name):
+            start = source.find(f"function {name}()")
+            assert start != -1, f"{name} not found"
+            return source[start:source.find("\n}", start)]
+
+        assert "onChatSessionChanged()" in function_body(chat_js, "startNewChatSession")
+        hook = function_body(html, "onChatSessionChanged")
+        assert "window.innerWidth <= 768" in hook
+        assert "toggleChatSidebar" in hook
 
 
 # ── Authentication ────────────────────────────────────────────────────────────
