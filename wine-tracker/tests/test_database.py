@@ -107,8 +107,18 @@ class TestWineLogTable:
         conn = sqlite3.connect(wine_app.DB_PATH)
         cols = {row[1] for row in conn.execute("PRAGMA table_info(timeline)")}
         conn.close()
-        expected = {"id", "wine_id", "action", "quantity", "timestamp"}
+        expected = {"id", "wine_id", "action", "quantity", "timestamp", "wine_name"}
         assert expected.issubset(cols)
+
+    def test_wine_name_column_added_to_existing_timeline(self, app, db):
+        """A timeline table from before the name snapshot gets the column."""
+        db.execute("ALTER TABLE timeline DROP COLUMN wine_name")
+        db.commit()
+        wine_app.init_db()
+        conn = sqlite3.connect(wine_app.DB_PATH)
+        cols = {row[1] for row in conn.execute("PRAGMA table_info(timeline)")}
+        conn.close()
+        assert "wine_name" in cols
 
     def test_backfill_existing_wines(self, app, db):
         """Existing wines should be backfilled into timeline on first init."""

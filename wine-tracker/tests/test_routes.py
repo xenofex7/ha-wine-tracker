@@ -796,6 +796,38 @@ class TestWineLog:
         assert log is not None
         assert log["quantity"] == 3
 
+    def test_timeline_keeps_name_of_deleted_wine(self, client, sample_wine):
+        """History entries of a deleted wine keep its name and are flagged."""
+        wine_id = sample_wine["wine"]["id"]
+        client.post(f"/delete/{wine_id}", headers=AJAX)
+        entries = [
+            e for e in client.get("/api/timeline").get_json()["entries"]
+            if e["wine_id"] == wine_id
+        ]
+        assert {e["action"] for e in entries} == {"added", "removed"}
+        assert all(e["wine_name"] == "Château Test" for e in entries)
+        assert all(e["wine_deleted"] for e in entries)
+
+    def test_timeline_uses_final_name_for_deleted_wine(self, client, sample_wine):
+        """A rename before deletion shows up on every entry of that wine."""
+        wine_id = sample_wine["wine"]["id"]
+        client.post(
+            f"/edit/{wine_id}",
+            data={"name": "Renamed Wine", "quantity": "3"},
+            headers=AJAX,
+        )
+        client.post(f"/delete/{wine_id}", headers=AJAX)
+        entries = [
+            e for e in client.get("/api/timeline").get_json()["entries"]
+            if e["wine_id"] == wine_id
+        ]
+        assert entries and all(e["wine_name"] == "Renamed Wine" for e in entries)
+
+    def test_timeline_existing_wine_not_flagged_deleted(self, client, sample_wine):
+        entry = client.get("/api/timeline").get_json()["entries"][0]
+        assert entry["wine_name"] == "Château Test"
+        assert entry["wine_deleted"] is False
+
     def test_api_timeline_returns_data(self, client, sample_wine):
         """GET /api/timeline should return log entries."""
         resp = client.get("/api/timeline")

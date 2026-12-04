@@ -617,9 +617,12 @@ def init_db():
                 action    TEXT NOT NULL,
                 quantity  INTEGER DEFAULT 1,
                 timestamp TEXT NOT NULL,
+                wine_name TEXT,
                 FOREIGN KEY (wine_id) REFERENCES wines(id)
             )
         """)
+        if "wine_name" not in {r[1] for r in db.execute("PRAGMA table_info(timeline)")}:
+            db.execute("ALTER TABLE timeline ADD COLUMN wine_name TEXT")
 
         # Backfill: insert 'added' entries for existing wines (whenever timeline is empty)
         log_count = db.execute("SELECT COUNT(*) FROM timeline").fetchone()[0]
@@ -1086,18 +1089,27 @@ def duplicate(wine_id):
 _DELETED_WINES = {}
 
 
+def delete_wine(db, wine):
+    """Delete a wine row, keeping its name on the timeline and the row for undo.
+
+    The image file stays on disk so the deletion can be undone; orphaned
+    files are swept on app start.
+    """
+    wine_id = wine["id"]
+    log_timeline(db, wine_id, "removed", wine["quantity"] or 0)
+    db.execute("UPDATE timeline SET wine_name=? WHERE wine_id=?", (wine["name"], wine_id))
+    _DELETED_WINES[wine_id] = dict(wine)
+    while len(_DELETED_WINES) > 20:
+        _DELETED_WINES.pop(next(iter(_DELETED_WINES)))
+    db.execute("DELETE FROM wines WHERE id=?", (wine_id,))
+
+
 @app.route("/delete/<int:wine_id>", methods=["POST"])
 def delete(wine_id):
     db = get_db()
     wine = db.execute("SELECT * FROM wines WHERE id=?", (wine_id,)).fetchone()
-    # Log removal before deleting. The image file stays on disk so the
-    # deletion can be undone; orphaned files are swept on app start.
     if wine:
-        log_timeline(db, wine_id, "removed", wine["quantity"] or 0)
-        _DELETED_WINES[wine_id] = dict(wine)
-        while len(_DELETED_WINES) > 20:
-            _DELETED_WINES.pop(next(iter(_DELETED_WINES)))
-    db.execute("DELETE FROM wines WHERE id=?", (wine_id,))
+        delete_wine(db, wine)
     db.commit()
     if is_ajax():
         return jsonify({"ok": True, "deleted": wine_id, "restorable": wine is not None,
@@ -1147,7 +1159,8 @@ def api_timeline():
     months_param = request.args.get("months")
 
     sql = """
-        SELECT wl.id, wl.wine_id, w.name as wine_name, w.image as wine_image,
+        SELECT wl.id, wl.wine_id, COALESCE(w.name, wl.wine_name) as wine_name,
+               w.id IS NULL as wine_deleted, w.image as wine_image,
                w.type as wine_type, wl.action, wl.quantity, wl.timestamp
         FROM timeline wl
         LEFT JOIN wines w ON wl.wine_id = w.id
@@ -1199,6 +1212,7 @@ def api_timeline():
                 "id": r["id"],
                 "wine_id": r["wine_id"],
                 "wine_name": wine_name,
+                "wine_deleted": bool(r["wine_deleted"]) and r["action"] != "chat",
                 "wine_image": r["wine_image"],
                 "wine_type": r["wine_type"],
                 "action": r["action"],
@@ -2924,13 +2938,7 @@ def _process_chat_delete_wine(response_text, db):
     wine_name = wine["name"]
     wine_year = wine["year"]
 
-    # Same undo behavior as the /delete route: log removal, stash the row,
-    # keep the image on disk (orphaned files are swept on app start).
-    log_timeline(db, wine_id, "removed", wine["quantity"] or 0)
-    _DELETED_WINES[wine_id] = dict(wine)
-    while len(_DELETED_WINES) > 20:
-        _DELETED_WINES.pop(next(iter(_DELETED_WINES)))
-    db.execute("DELETE FROM wines WHERE id = ?", (wine_id,))
+    delete_wine(db, wine)
     db.commit()
 
     return {"action": "deleted", "id": wine_id, "name": wine_name, "year": wine_year}
