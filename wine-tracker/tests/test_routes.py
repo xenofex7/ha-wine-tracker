@@ -1318,6 +1318,13 @@ class TestIcons:
             assert "materialdesignicons" not in page
             assert 'class="mdi' not in page
 
+    def test_photo_placeholder_matches_the_wine_type(self, client):
+        for name, wine_type in (("Cuvee Test", "Schaumwein"), ("Rouge Test", "Rotwein")):
+            client.post("/add", data={"name": name, "type": wine_type, "quantity": "1"}, headers=AJAX)
+        page = client.get("/").data.decode()
+        placeholders = re.findall(r'<div class="card-img"[^>]*>\s*<i class="lucide (lucide-[a-z-]+)">', page)
+        assert sorted(placeholders) == ["lucide-champagne", "lucide-wine"]
+
     def test_login_page_loads_icons_locally(self, auth_client):
         client = auth_client({"admin": ("secret", "admin")})
         page = client.get("/login").data.decode()
