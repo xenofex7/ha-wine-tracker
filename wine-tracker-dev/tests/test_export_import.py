@@ -75,6 +75,22 @@ class TestExportRoute:
         assert lines[0].startswith("name,producer,year,type,region,grape")
         assert any("Château Test" in line for line in lines[1:])
 
+    def test_timeline_json_keeps_name_of_deleted_wine(self, client, sample_wine):
+        client.post(f"/delete/{sample_wine['wine']['id']}", headers=AJAX)
+        zf = zipfile.ZipFile(io.BytesIO(client.get("/export").data))
+        timeline = json.loads(zf.read("timeline.json"))
+        assert {e["action"] for e in timeline} == {"added", "removed"}
+        assert all(e["wine_name"] == "Château Test" for e in timeline)
+
+    def test_timeline_json_exported_without_wine_name_column(self, client, db, sample_wine):
+        """A timeline table from before the name snapshot still exports its entries."""
+        db.execute("ALTER TABLE timeline DROP COLUMN wine_name")
+        db.commit()
+        zf = zipfile.ZipFile(io.BytesIO(client.get("/export").data))
+        timeline = json.loads(zf.read("timeline.json"))
+        assert [e["action"] for e in timeline] == ["added"]
+        assert timeline[0]["wine_name"] is None
+
 
 # ── Export: README ───────────────────────────────────────────────────────────
 
@@ -375,6 +391,13 @@ class TestImportRoutes:
         assert body["counts"]["duplicates"] == 1
         assert body["counts"]["new"] == 0
 
+    def test_preview_stores_upload_in_test_data_dir(self, client, sample_wine):
+        import app as wine_app
+
+        preview = json.loads(self._upload(client, client.get("/export").data, "b.zip").data)
+        stored = os.path.join(wine_app.DATA_DIR, "import_tmp", f"{preview['token']}.zip")
+        assert os.path.isfile(stored)
+
     def test_commit_skip_keeps_existing(self, client, db, sample_wine):
         zip_bytes = client.get("/export").data
         preview = json.loads(self._upload(client, zip_bytes, "b.zip").data)
@@ -524,6 +547,106 @@ class TestImportRoutes:
         assert os.path.isfile(dest)
         with open(dest, "rb") as f:
             assert f.read() == img_bytes
+
+    def _import(self, client, data, filename="b.zip"):
+        preview = json.loads(self._upload(client, data, filename).data)
+        resp = client.post(
+            "/import/commit",
+            data=json.dumps({"token": preview["token"], "strategy": "skip"}),
+            content_type="application/json",
+        )
+        return json.loads(resp.data)
+
+    def test_import_restores_full_timeline_of_wine(self, client, db, sample_wine):
+        client.post(
+            f"/edit/{sample_wine['wine']['id']}",
+            data={"name": "Château Test", "quantity": "2"},
+            headers=AJAX,
+        )
+        zip_bytes = client.get("/export").data
+
+        db.execute("DELETE FROM wines")
+        db.execute("DELETE FROM timeline")
+        db.commit()
+        self._import(client, zip_bytes)
+
+        rows = db.execute("SELECT action, quantity FROM timeline ORDER BY id").fetchall()
+        assert [tuple(r) for r in rows] == [("added", 3), ("consumed", 1)]
+
+    def test_reimport_keeps_timeline_of_existing_wine(self, client, db, sample_wine):
+        zip_bytes = client.get("/export").data
+        self._import(client, zip_bytes)
+        rows = db.execute("SELECT action, quantity FROM timeline").fetchall()
+        assert [tuple(r) for r in rows] == [("added", 3)]
+
+    def test_import_keeps_zero_quantity_of_timeline_entry(self, client, db, sample_wine):
+        """Deleting an empty wine logs 'removed 0', which must survive a roundtrip."""
+        wine_id = sample_wine["wine"]["id"]
+        client.post(
+            f"/edit/{wine_id}",
+            data={"name": "Château Test", "quantity": "0"},
+            headers=AJAX,
+        )
+        client.post(f"/delete/{wine_id}", headers=AJAX)
+        zip_bytes = client.get("/export").data
+
+        db.execute("DELETE FROM timeline")
+        db.commit()
+        self._import(client, zip_bytes)
+
+        removed = db.execute("SELECT quantity FROM timeline WHERE action='removed'").fetchone()
+        assert removed["quantity"] == 0
+
+    def test_import_restores_timeline_of_deleted_wine(self, client, db, sample_wine):
+        """Entries of a deleted wine come back with its name, apart from imported wines."""
+        client.post(f"/delete/{sample_wine['wine']['id']}", headers=AJAX)
+        client.post("/add", data={"name": "Kept Wine", "quantity": "1"}, headers=AJAX)
+        zip_bytes = client.get("/export").data
+
+        db.execute("DELETE FROM wines")
+        db.execute("DELETE FROM timeline")
+        db.execute("DELETE FROM sqlite_sequence WHERE name='wines'")
+        db.commit()
+
+        assert self._import(client, zip_bytes)["inserted"] == 1
+
+        entries = client.get("/api/timeline").get_json()["entries"]
+        deleted = [e for e in entries if e["wine_deleted"]]
+        assert {e["action"] for e in deleted} == {"added", "removed"}
+        assert all(e["wine_name"] == "Château Test" for e in deleted)
+        kept = [e for e in entries if not e["wine_deleted"]]
+        assert [e["wine_name"] for e in kept] == ["Kept Wine"]
+
+    def test_reimport_does_not_duplicate_timeline_of_deleted_wine(self, client, db, sample_wine):
+        client.post(f"/delete/{sample_wine['wine']['id']}", headers=AJAX)
+        zip_bytes = client.get("/export").data
+        before = db.execute("SELECT COUNT(*) AS c FROM timeline").fetchone()["c"]
+
+        self._import(client, zip_bytes)
+        self._import(client, zip_bytes)
+
+        after = db.execute("SELECT COUNT(*) AS c FROM timeline").fetchone()["c"]
+        assert after == before == 2
+
+    def test_import_old_backup_without_wine_name(self, client, db):
+        """A backup from before the name snapshot imports as it always did."""
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w") as zf:
+            zf.writestr("manifest.json", json.dumps({"schema_version": 1}))
+            zf.writestr("wines.json", json.dumps([{"id": 7, "name": "Old Backup Wine", "year": 2019}]))
+            zf.writestr("timeline.json", json.dumps([
+                {"wine_id": 7, "action": "added", "quantity": 2, "timestamp": "2025-03-01T10:00:00"},
+                {"wine_id": 3, "action": "removed", "quantity": 1, "timestamp": "2025-04-01T10:00:00"},
+            ]))
+
+        body = self._import(client, buf.getvalue(), "old.zip")
+        assert body["ok"] is True
+        assert body["inserted"] == 1
+
+        rows = db.execute("SELECT action, quantity, wine_name FROM timeline").fetchall()
+        assert [tuple(r) for r in rows] == [("added", 2, None)]
+        entry = client.get("/api/timeline").get_json()["entries"][0]
+        assert entry["wine_name"] == "Old Backup Wine"
 
 
 # ── Auth: readonly user blocked ───────────────────────────────────────────────

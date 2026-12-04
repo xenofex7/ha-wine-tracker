@@ -103,8 +103,8 @@ var AUTH_READONLY = {{ auth_readonly | tojson }};
 </script>
 {% include '_wine_edit_modal.html' %}
 <!-- Chat JS -->
-<script src="https://cdn.jsdelivr.net/npm/marked@15/marked.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/dompurify@3/dist/purify.min.js"></script>
+<script src="{{ ingress }}/static/vendor/marked.js"></script>
+<script src="{{ ingress }}/static/vendor/dompurify.js"></script>
 <script src="{{ ingress }}/static/chat.js"></script>
 <script>
 _chatListOpen = window.innerWidth > 768;

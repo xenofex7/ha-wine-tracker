@@ -122,7 +122,7 @@
       {% if w['image'] %}
         <img src="{{ ingress }}/uploads/{{ w['image'] }}" alt="{{ w['name'] }}" loading="lazy">
       {% else %}
-        <i class="lucide lucide-wine"></i>
+        <i class="lucide {{ 'lucide-champagne' if w['type'] == 'Schaumwein' else 'lucide-wine' }}"></i>
       {% endif %}
     </div>
 
@@ -955,6 +955,11 @@ function refreshRegionList() {
 }
 
 
+function wineIcon(type) {
+  if (type === 'Schaumwein') return '<i class="lucide lucide-champagne"></i>';
+  return '<i class="lucide lucide-wine"></i>';
+}
+
 function renderCard(w) {
   var stars = '';
   if (w.rating) {
@@ -969,7 +974,7 @@ function renderCard(w) {
 
   var imgHtml = w.image
     ? '<img src="' + INGRESS + '/uploads/' + encodeURIComponent(w.image) + '" alt="' + escapeHtml(w.name) + '" loading="lazy">'
-    : '<i class="lucide lucide-wine"></i>';
+    : wineIcon(w.type);
 
   var notesHtml = w.notes ? '<div class="card-notes">' + escapeHtml(w.notes) + '</div>' : '';
 

@@ -538,6 +538,50 @@ function aiSettingsTest() {
   });
 }
 
+function _aiBackfillStatus(key, kind, done, total, detail) {
+  var el = document.getElementById('aiBackfillStatus');
+  el.textContent = T[key].replace('{done}', done).replace('{total}', total) + (detail ? ': ' + detail : '');
+  el.className = 'ai-status' + (kind ? ' ' + kind : '');
+}
+
+function aiBackfillStart() {
+  fetch(_apiBase() + '/api/enrich-wine/pending')
+    .then(function(r) { return r.json(); })
+    .then(function(data) {
+      var total = data.ids.length;
+      if (!total) { _aiBackfillStatus('ai_backfill_none', 'ok'); return; }
+      appConfirm(T.ai_backfill_confirm.replace('{total}', total), { okLabel: T.btn_ai_backfill, primary: true }).then(function(ok) {
+        if (ok) _aiBackfillNext(data.ids, 0, 0);
+      });
+    });
+}
+
+function _aiBackfillNext(ids, index, filled) {
+  var btn = document.getElementById('aiBackfillBtn');
+  if (index === ids.length) {
+    btn.disabled = false;
+    _aiBackfillStatus('ai_backfill_done', 'ok', filled, ids.length);
+    return;
+  }
+  btn.disabled = true;
+  _aiBackfillStatus('ai_backfill_progress', '', index, ids.length);
+  fetch(_apiBase() + '/api/enrich-wine/' + ids[index], {
+    method: 'POST',
+    headers: { 'X-Requested-With': 'XMLHttpRequest' }
+  })
+    .then(function(r) { return r.json(); })
+    .then(function(data) {
+      if (!data.ok) throw new Error(data.message || data.error);
+      var w = data.wine;
+      if (typeof window._onWineSaved === 'function') window._onWineSaved(data);
+      _aiBackfillNext(ids, index + 1, filled + (w.maturity_data || w.taste_profile || w.food_pairings ? 1 : 0));
+    })
+    .catch(function(err) {
+      btn.disabled = false;
+      _aiBackfillStatus('ai_backfill_failed', 'error', index, ids.length, err.message);
+    });
+}
+
 // ── Data: Export ──────────────────────────────────────────────────────────────
 
 function exportBackup() {
@@ -811,6 +855,7 @@ function appConfirm(message, opts) {
   el.querySelector('#appConfirmCancel').textContent = opts.cancelLabel || tr.btn_cancel || 'Cancel';
   var ok = el.querySelector('#appConfirmOk');
   ok.textContent = opts.okLabel || 'OK';
+  ok.className = opts.primary ? 'btn-submit' : 'btn-delete';
   return new Promise(function(resolve) {
     _appConfirmResolve = resolve;
     el.classList.add('open');

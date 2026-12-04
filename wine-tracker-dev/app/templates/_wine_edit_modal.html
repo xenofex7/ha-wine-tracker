@@ -950,10 +950,24 @@ function enrichSavedWine(wineId) {
   .then(function(r) { return r.json(); })
   .then(function(data) {
     if (!data.ok) { appToast(T.ai_error, 'error'); return; }
+    if (String(_editWineId) === String(wineId)) mergeEnrichedWineIntoForm(data.wine);
     if (typeof window._onWineSaved === 'function') window._onWineSaved(data);
     appToast(T.reload_filled);
   })
   .catch(function() { appToast(T.ai_error, 'error'); });
+}
+
+function mergeEnrichedWineIntoForm(wine) {
+  var wasDirty = isWineFormDirty();
+  ['maturity_data', 'taste_profile', 'food_pairings'].forEach(function(key) {
+    var el = document.getElementById('wine_' + key);
+    if (!el.value && wine[key]) el.value = JSON.stringify(wine[key]);
+  });
+  ['drink_from', 'drink_until', 'notes'].forEach(function(key) {
+    var el = document.getElementById('wine_' + key);
+    if (!el.value.trim() && wine[key]) el.value = wine[key];
+  });
+  if (!wasDirty) wineFormSnapshot = getWineFormState();
 }
 
 // ── Modal overlay click handling for wineModal (ESC lives in theme.js) ──────

@@ -1,10 +1,15 @@
 # Changelog
 
-## 1.11.0-dev.12
+## 1.11.0-dev.13
 
-- Update icons from Material Design Icons to Lucide
-- Fix missing AI fields on wines added via Vivino or manual entry
-- Add Noir theme in the landing page look and make it the default
+- Fix tests writing import uploads into the real data folder
+- Fix import turning a zero-quantity timeline entry into one bottle
+- Fix import replaying only the first timeline entry per wine
+- Fix lost names of deleted wines in timeline export and import
+- Add backfill of missing AI data for existing wines
+- Fix AI enrichment and a concurrent edit overwriting each other
+- Update frontend libraries to load locally instead of from CDNs
+- Add custom flute and GitHub icons to the icon set
 
 
 ## 1.11.0

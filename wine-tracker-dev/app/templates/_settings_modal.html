@@ -230,6 +230,21 @@
             <div id="aiSettingsStatus" class="ai-status" role="status" aria-live="polite"></div>
           </div>
         </div>
+
+        {% if ai_enabled %}
+        <div class="settings-row data-row">
+          <div class="settings-row-label">
+            {{ t.ai_backfill }}
+            <div class="data-row-hint">{{ t.ai_backfill_hint }}</div>
+          </div>
+          <div class="settings-row-control">
+            <button type="button" id="aiBackfillBtn" class="btn-cancel data-action-btn" onclick="aiBackfillStart()">
+              <i class="lucide lucide-bot"></i> {{ t.btn_ai_backfill }}
+            </button>
+            <div id="aiBackfillStatus" class="ai-status" role="status" aria-live="polite"></div>
+          </div>
+        </div>
+        {% endif %}
       </div>
       {% endif %}
 
@@ -278,7 +293,7 @@
           <div class="settings-row-label">{{ t.about_github }}</div>
           <div class="settings-row-control">
             <a href="https://github.com/xenofex7/ha-wine-tracker" target="_blank" rel="noopener" class="settings-link">
-              <i class="lucide lucide-git-branch"></i> xenofex7/ha-wine-tracker
+              <i class="lucide lucide-github"></i> xenofex7/ha-wine-tracker
             </a>
           </div>
         </div>

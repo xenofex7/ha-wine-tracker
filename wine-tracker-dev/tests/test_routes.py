@@ -1318,11 +1318,47 @@ class TestIcons:
             assert "materialdesignicons" not in page
             assert 'class="mdi' not in page
 
+    def test_photo_placeholder_matches_the_wine_type(self, client):
+        for name, wine_type in (("Cuvee Test", "Schaumwein"), ("Rouge Test", "Rotwein")):
+            client.post("/add", data={"name": name, "type": wine_type, "quantity": "1"}, headers=AJAX)
+        page = client.get("/").data.decode()
+        placeholders = re.findall(r'<div class="card-img"[^>]*>\s*<i class="lucide (lucide-[a-z-]+)">', page)
+        assert sorted(placeholders) == ["lucide-champagne", "lucide-wine"]
+
     def test_login_page_loads_icons_locally(self, auth_client):
         client = auth_client({"admin": ("secret", "admin")})
         page = client.get("/login").data.decode()
         assert "/static/lucide.css" in page
         assert "materialdesignicons" not in page
+
+
+# ── Frontend libraries ────────────────────────────────────────────────────────
+
+class TestVendoredLibraries:
+    """The UI works without internet access: no script or style comes from a CDN."""
+
+    EXTERNAL_ASSET = re.compile(r"""(?:<script[^>]+src|<link[^>]+href|\bimport[^;'"]*)\s*=?\s*['"]https?://""")
+
+    @patch("app.load_options")
+    def test_pages_load_no_external_assets(self, mock_opts, client):
+        mock_opts.return_value = {
+            "currency": "CHF", "language": "en",
+            "ai_provider": "anthropic", "anthropic_api_key": "sk-test",
+            "anthropic_model": "claude-sonnet-4-20250514",
+        }
+        for path in ("/", "/stats", "/timeline", "/chat"):
+            page = client.get(path).data.decode()
+            assert self.EXTERNAL_ASSET.search(page) is None, path
+
+    def test_vendored_libraries_are_served(self, client):
+        for name in ("marked", "dompurify", "cobe", "phenomenon"):
+            resp = client.get(f"/static/vendor/{name}.js")
+            assert resp.status_code == 200
+            assert resp.mimetype in ("text/javascript", "application/javascript")
+
+    def test_globe_library_imports_its_dependency_locally(self, client):
+        cobe = client.get("/static/vendor/cobe.js").data.decode()
+        assert 'from"./phenomenon.js"' in cobe
 
 
 # ── User preferences ──────────────────────────────────────────────────────────
