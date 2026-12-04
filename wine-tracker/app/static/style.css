@@ -302,7 +302,7 @@ header {
   color: var(--text); font-size: .85rem; height: 100%;
 }
 .search-wrap:focus-within { border-color: var(--accent); }
-.search-clear {
+.search-wrap .search-clear {
   position: absolute; right: .15rem; top: 50%; transform: translateY(-50%);
   width: 30px; height: 30px; display: none;
 }

@@ -1372,6 +1372,19 @@ class TestIcons:
 
 # ── Frontend libraries ────────────────────────────────────────────────────────
 
+class TestSearchField:
+    def test_clear_button_stays_hidden_despite_icon_button_class(self, client):
+        """The clear button also carries .icon-btn, whose display rule must not
+        override the hidden state of an empty search field."""
+        css = client.get("/static/style.css").data.decode()
+        hide = re.search(r"^([^{}\n]*\.search-clear) \{[^}]*display: none", css, re.M)
+        icon_btn = re.search(r"^\.icon-btn \{[^}]*display: inline-flex", css, re.M)
+
+        assert hide and icon_btn
+        assert hide.group(1).count(".") > 1 or hide.start() > icon_btn.start()
+        assert 'class="search-clear icon-btn"' in client.get("/").data.decode()
+
+
 class TestVendoredLibraries:
     """The UI works without internet access: no script or style comes from a CDN."""
 
