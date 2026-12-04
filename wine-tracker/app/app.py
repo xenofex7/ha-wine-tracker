@@ -2342,6 +2342,8 @@ def _analyze_wine_from_context(opts, image_b64, media_type, wine_context):
 def enrich_wine(db, wine_id):
     """Fill a stored wine's empty AI fields from the configured provider.
 
+    A field is only written if it is still empty once the provider has
+    answered, so values saved in the meantime are kept.
     Returns False without calling the provider when no AI is configured.
     """
     opts = load_options()
@@ -2356,21 +2358,23 @@ def enrich_wine(db, wine_id):
 
     updates = {}
     for key in ("maturity_data", "taste_profile", "food_pairings"):
-        if not wine[key] and fields.get(key):
+        if fields.get(key):
             updates[key] = json.dumps(fields[key])
     for key in ("drink_from", "drink_until"):
-        if not wine[key] and fields.get(key):
+        if fields.get(key):
             try:
                 updates[key] = int(fields[key])
             except (ValueError, TypeError):
                 pass
-    if not wine["notes"] and fields.get("notes"):
+    if fields.get("notes"):
         updates["notes"] = str(fields["notes"]).strip()
 
-    if updates:
-        assignments = ", ".join(f"{key} = ?" for key in updates)
-        db.execute(f"UPDATE wines SET {assignments} WHERE id = ?", (*updates.values(), wine_id))
-        db.commit()
+    for key, value in updates.items():
+        db.execute(
+            f"UPDATE wines SET {key} = ? WHERE id = ? AND ({key} IS NULL OR {key} = '')",
+            (value, wine_id),
+        )
+    db.commit()
     return True
 
 

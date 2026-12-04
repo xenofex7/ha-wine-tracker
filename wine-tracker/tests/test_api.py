@@ -343,6 +343,25 @@ class TestEnrichWine:
         assert wine["taste_profile"]["body"] == 4
 
     @patch("app._call_ai_single")
+    @patch("app.load_options")
+    def test_keeps_values_saved_while_the_provider_was_answering(self, mock_opts, mock_single, client, db):
+        mock_opts.return_value = self.AI_OPTS
+        wine_id = self._add_vivino_style_wine(client)
+
+        def answer_after_a_concurrent_save(*args, **kwargs):
+            db.execute("UPDATE wines SET notes = 'Typed meanwhile', drink_from = 2030 WHERE id = ?", (wine_id,))
+            db.commit()
+            return self.AI_JSON
+
+        mock_single.side_effect = answer_after_a_concurrent_save
+
+        wine = client.post(f"/api/enrich-wine/{wine_id}").get_json()["wine"]
+
+        assert wine["notes"] == "Typed meanwhile"
+        assert (wine["drink_from"], wine["drink_until"]) == (2030, 2031)
+        assert wine["taste_profile"]["body"] == 4
+
+    @patch("app._call_ai_single")
     def test_without_ai_provider_returns_400_and_calls_nothing(self, mock_single, client):
         wine_id = self._add_vivino_style_wine(client)
 
@@ -406,6 +425,7 @@ class TestEnrichWine:
 
         assert "if (isNewWine && AI_ENABLED && !hasAiFields(data.wine)) enrichSavedWine(data.wine.id);" in page
         assert "'/api/enrich-wine/' + wineId" in page
+        assert "if (String(_editWineId) === String(wineId)) mergeEnrichedWineIntoForm(data.wine);" in page
 
 
 # ── GET /api/vivino-search ────────────────────────────────────────────────────
