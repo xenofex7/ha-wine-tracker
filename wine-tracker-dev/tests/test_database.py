@@ -107,8 +107,18 @@ class TestWineLogTable:
         conn = sqlite3.connect(wine_app.DB_PATH)
         cols = {row[1] for row in conn.execute("PRAGMA table_info(timeline)")}
         conn.close()
-        expected = {"id", "wine_id", "action", "quantity", "timestamp"}
+        expected = {"id", "wine_id", "action", "quantity", "timestamp", "wine_name"}
         assert expected.issubset(cols)
+
+    def test_wine_name_column_added_to_existing_timeline(self, app, db):
+        """A timeline table from before the name snapshot gets the column."""
+        db.execute("ALTER TABLE timeline DROP COLUMN wine_name")
+        db.commit()
+        wine_app.init_db()
+        conn = sqlite3.connect(wine_app.DB_PATH)
+        cols = {row[1] for row in conn.execute("PRAGMA table_info(timeline)")}
+        conn.close()
+        assert "wine_name" in cols
 
     def test_backfill_existing_wines(self, app, db):
         """Existing wines should be backfilled into timeline on first init."""
@@ -399,3 +409,148 @@ class TestAppSettingsTable:
             "SELECT name FROM sqlite_master WHERE type='table' AND name='app_settings'"
         ).fetchone()
         assert row is not None
+
+
+class TestHaAiOptionsMigration:
+    """AI settings move from the HA add-on options into app_settings."""
+
+    HA_OPTIONS = {
+        "currency": "CHF",
+        "language": "de",
+        "ai_provider": "openai",
+        "anthropic_api_key": "",
+        "anthropic_model": wine_app.DEFAULT_OPTIONS["anthropic_model"],
+        "openai_api_key": "sk-test-openai",
+        "openai_model": "gpt-custom",
+    }
+
+    @pytest.fixture
+    def ha(self, app, tmp_path, monkeypatch):
+        """HA environment helpers: write options.json, read app_settings."""
+        import json
+        options_path = tmp_path / "options.json"
+        monkeypatch.setattr(wine_app, "OPTIONS_PATH", str(options_path))
+        monkeypatch.setattr(wine_app, "S6_SUPERVISOR_TOKEN_PATH", str(tmp_path / "missing-token"))
+        monkeypatch.delenv("SUPERVISOR_TOKEN", raising=False)
+
+        class Ha:
+            @staticmethod
+            def write_options(options):
+                options_path.write_text(json.dumps(options))
+
+            @staticmethod
+            def settings():
+                conn = sqlite3.connect(wine_app.DB_PATH)
+                rows = dict(conn.execute("SELECT key, value FROM app_settings").fetchall())
+                conn.close()
+                return rows
+
+            @staticmethod
+            def store(key, value):
+                conn = sqlite3.connect(wine_app.DB_PATH)
+                conn.execute("INSERT INTO app_settings (key, value) VALUES (?, ?)", (key, value))
+                conn.commit()
+                conn.close()
+
+        return Ha
+
+    @staticmethod
+    def _supervisor_response(options):
+        from unittest.mock import MagicMock
+        response = MagicMock()
+        response.json.return_value = {"result": "ok", "data": {"options": options}}
+        return response
+
+    def test_copies_configured_values_from_options_json(self, ha):
+        ha.write_options(self.HA_OPTIONS)
+        wine_app.migrate_ha_ai_options()
+        assert ha.settings() == {
+            "ai_provider": "openai",
+            "openai_api_key": "sk-test-openai",
+            "openai_model": "gpt-custom",
+        }
+
+    def test_explicit_provider_none_is_copied(self, ha):
+        ha.write_options({"ai_provider": "none", "anthropic_api_key": "sk-ant-test"})
+        wine_app.migrate_ha_ai_options()
+        assert ha.settings()["ai_provider"] == "none"
+        assert wine_app.load_options()["ai_provider"] == "none"
+
+    def test_in_app_values_are_never_overwritten(self, ha):
+        ha.store("openai_api_key", "sk-in-app")
+        ha.write_options(self.HA_OPTIONS)
+        wine_app.migrate_ha_ai_options()
+        assert ha.settings()["openai_api_key"] == "sk-in-app"
+        assert ha.settings()["openai_model"] == "gpt-custom"
+
+    def test_repeats_while_options_json_carries_ai_options(self, ha):
+        ha.write_options(self.HA_OPTIONS)
+        wine_app.migrate_ha_ai_options()
+        ha.write_options({**self.HA_OPTIONS, "mistral_api_key": "mistral-test"})
+        wine_app.migrate_ha_ai_options()
+        assert ha.settings()["mistral_api_key"] == "mistral-test"
+        assert wine_app.HA_OPTIONS_MIGRATED_KEY not in ha.settings()
+
+    def test_reads_removed_options_from_supervisor(self, ha, monkeypatch):
+        """After the schema change options.json only holds currency and language."""
+        from unittest.mock import patch
+        ha.write_options({"currency": "CHF", "language": "de"})
+        monkeypatch.setenv("SUPERVISOR_TOKEN", "token-123")
+        with patch("requests.get", return_value=self._supervisor_response(self.HA_OPTIONS)) as get:
+            wine_app.migrate_ha_ai_options()
+        assert get.call_args.args[0] == "http://supervisor/addons/self/info"
+        assert get.call_args.kwargs["headers"] == {"Authorization": "Bearer token-123"}
+        settings = ha.settings()
+        assert settings["openai_api_key"] == "sk-test-openai"
+        assert settings["ai_provider"] == "openai"
+        assert wine_app.HA_OPTIONS_MIGRATED_KEY in settings
+        opts = wine_app.load_options()
+        assert opts["ai_provider"] == "openai"
+        assert opts["openai_api_key"] == "sk-test-openai"
+        assert opts["openai_model"] == "gpt-custom"
+
+    def test_final_migration_runs_only_once(self, ha, monkeypatch):
+        from unittest.mock import patch
+        ha.write_options({"currency": "CHF", "language": "de"})
+        monkeypatch.setenv("SUPERVISOR_TOKEN", "token-123")
+        with patch("requests.get", return_value=self._supervisor_response(self.HA_OPTIONS)):
+            wine_app.migrate_ha_ai_options()
+        with patch("requests.get") as get:
+            wine_app.migrate_ha_ai_options()
+        get.assert_not_called()
+
+    def test_unreachable_supervisor_is_retried_on_next_start(self, ha, monkeypatch):
+        import requests
+        from unittest.mock import patch
+        ha.write_options({"currency": "CHF", "language": "de"})
+        monkeypatch.setenv("SUPERVISOR_TOKEN", "token-123")
+        with patch("requests.get", side_effect=requests.ConnectionError("down")):
+            wine_app.migrate_ha_ai_options()
+        assert ha.settings() == {}
+        with patch("requests.get", return_value=self._supervisor_response(self.HA_OPTIONS)):
+            wine_app.migrate_ha_ai_options()
+        assert ha.settings()["openai_api_key"] == "sk-test-openai"
+
+    def test_standalone_docker_does_not_call_supervisor(self, ha):
+        from unittest.mock import patch
+        with patch("requests.get") as get:
+            wine_app.migrate_ha_ai_options()
+        get.assert_not_called()
+        assert ha.settings() == {}
+
+    def test_token_falls_back_to_s6_container_environment(self, ha, tmp_path, monkeypatch):
+        token_file = tmp_path / "SUPERVISOR_TOKEN"
+        token_file.write_text("token-from-s6\n")
+        monkeypatch.setattr(wine_app, "S6_SUPERVISOR_TOKEN_PATH", str(token_file))
+        assert wine_app._supervisor_token() == "token-from-s6"
+        monkeypatch.setenv("SUPERVISOR_TOKEN", "token-from-env")
+        assert wine_app._supervisor_token() == "token-from-env"
+
+    def test_supervisor_http_error_yields_none(self, ha, monkeypatch):
+        import requests
+        from unittest.mock import MagicMock, patch
+        monkeypatch.setenv("SUPERVISOR_TOKEN", "token-123")
+        response = MagicMock()
+        response.raise_for_status.side_effect = requests.HTTPError("403")
+        with patch("requests.get", return_value=response):
+            assert wine_app._read_supervisor_options() is None

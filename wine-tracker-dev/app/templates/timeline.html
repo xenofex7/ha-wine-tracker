@@ -210,14 +210,17 @@ function loadTimeline() {
             html += '<span class="timeline-entry-action">' + escapeHtml(actionLabel) + '</span>';
             html += '</a>';
           } else {
-            html += '<a href="#" class="wine-list-item wine-list-link" onclick="openWineById(' + e.wine_id + '); return false;">';
+            var tag = e.wine_deleted ? 'div' : 'a';
+            html += e.wine_deleted
+              ? '<div class="wine-list-item">'
+              : '<a href="#" class="wine-list-item wine-list-link" onclick="openWineById(' + e.wine_id + '); return false;">';
             if (e.wine_type) html += '<span class="type-corner ' + typeClass + '"></span>';
             html += '<div class="rank">' + icon + '</div>';
             html += '<div class="wine-info">';
             html += '<div class="wine-name">' + escapeHtml(e.wine_name) + '</div>';
             html += '</div>';
             html += '<span class="timeline-entry-action">' + escapeHtml(actionLabel) + escapeHtml(qtyStr) + '</span>';
-            html += '</a>';
+            html += '</' + tag + '>';
           }
         });
         html += '</div></div></div>';

@@ -12,6 +12,11 @@ configuration:
     description: >-
       Choisissez un fournisseur IA pour la reconnaissance d'étiquettes, ou "none" pour désactiver.
       Quand activé, prenez une photo de l'étiquette et l'IA remplit automatiquement les détails du vin.
+      Astuce : tous les réglages IA se configurent plus facilement dans l'application (Paramètres > Fournisseur IA, avec liste des modèles et test de connexion). Les valeurs définies dans l'application ont la priorité sur ces champs.
+  chat_model:
+    name: Modèle de chat (optionnel)
+    description: >-
+      Modèle distinct pour le chat sommelier uniquement. Vide = même modèle que la reconnaissance d'étiquettes.
   anthropic_api_key:
     name: Clé API Anthropic
     description: Clé API de console.anthropic.com. Requise pour le fournisseur "anthropic".
@@ -50,3 +55,15 @@ configuration:
   mistral_model:
     name: Modèle Mistral
     description: Nom du modèle pour Mistral (p.ex. mistral-medium-latest).
+  openai_compatible_base_url:
+    name: URL de base compatible OpenAI
+    description: >-
+      URL de base d'une API compatible OpenAI (ex. http://localhost:11434/v1 pour Ollama, LM Studio ou vLLM). Requise pour le fournisseur "openai_compatible".
+  openai_compatible_api_key:
+    name: Clé API compatible OpenAI
+    description: >-
+      Clé API de l'API compatible OpenAI. Généralement inutile pour les serveurs locaux.
+  openai_compatible_model:
+    name: Modèle compatible OpenAI
+    description: >-
+      Nom du modèle de l'API compatible OpenAI (ex. llama3.2). Requis pour le fournisseur "openai_compatible".

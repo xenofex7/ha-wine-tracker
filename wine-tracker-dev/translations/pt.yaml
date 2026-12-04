@@ -12,6 +12,11 @@ configuration:
     description: >-
       Escolha um provedor de IA para o reconhecimento de rótulos, ou "none" para desativar.
       Quando ativado, tire uma foto do rótulo e a IA preenche automaticamente os detalhes do vinho.
+      Dica: todas as definições de IA configuram-se mais facilmente na app (Configurações > Provedor de IA, com lista de modelos e teste de ligação). Os valores definidos na app têm prioridade sobre estes campos.
+  chat_model:
+    name: Modelo de chat (opcional)
+    description: >-
+      Modelo separado apenas para o chat sommelier. Vazio = mesmo modelo do reconhecimento de rótulos.
   anthropic_api_key:
     name: Chave API Anthropic
     description: Chave API de console.anthropic.com. Necessária para o provedor "anthropic".
@@ -50,3 +55,15 @@ configuration:
   mistral_model:
     name: Modelo Mistral
     description: Nome do modelo para Mistral (ex. mistral-medium-latest).
+  openai_compatible_base_url:
+    name: URL base compatível com OpenAI
+    description: >-
+      URL base de uma API compatível com OpenAI (ex. http://localhost:11434/v1 para Ollama, LM Studio ou vLLM). Necessária para o provedor "openai_compatible".
+  openai_compatible_api_key:
+    name: Chave API compatível com OpenAI
+    description: >-
+      Chave API da API compatível com OpenAI. Normalmente desnecessária em servidores locais.
+  openai_compatible_model:
+    name: Modelo compatível com OpenAI
+    description: >-
+      Nome do modelo da API compatível com OpenAI (ex. llama3.2). Necessário para o provedor "openai_compatible".

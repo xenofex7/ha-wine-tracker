@@ -1,17 +1,13 @@
 # Changelog
 
-## 1.11.0-dev.10
+## 1.11.0-dev.11
 
-- Deduplicate test auth helpers and clean up test tooling
-- Move shared page JS into theme.js
-- Remove 26 unused translation keys from all 7 languages
-- Unify wine CRUD paths and timeline logging
-- Refactor AI provider layer into a single parameterized dispatch
-- Close design gap 17: round off-scale type and spacing values
-- Close design gap 16: icon button recipe and touch targets
-- Fix settings modal off index, XSS escaping, deploy add list, chat thumbs
-- Close design gaps 8, 10, 18 and most of 19
-- Close design gaps 3, 5, 7, 9 and 11
+- Merge the two chat clients into one shared chat.js
+- Make the wine, view and import modals fullscreen on mobile
+- Add migration of HA add-on AI options into the app settings
+- Fix AI calls failing on Claude models that think by default
+- Fix timeline losing wine names after deletion
+- Tidy the add-on configuration page
 
 
 ## 1.11.0

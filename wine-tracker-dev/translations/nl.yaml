@@ -12,6 +12,11 @@ configuration:
     description: >-
       Kies een AI-provider voor etiketherkenning, of "none" om uit te schakelen.
       Wanneer ingeschakeld, maak een foto van het etiket en de AI vult automatisch de wijndetails in.
+      Tip: alle AI-instellingen stel je makkelijker in de app zelf in (Instellingen > AI-provider, met modellenlijst en verbindingstest). Waarden uit de app hebben voorrang op deze velden.
+  chat_model:
+    name: Chatmodel (optioneel)
+    description: >-
+      Apart model alleen voor de sommelier-chat. Leeg = hetzelfde model als voor etiketherkenning.
   anthropic_api_key:
     name: Anthropic API-sleutel
     description: API-sleutel van console.anthropic.com. Vereist voor provider "anthropic".
@@ -50,3 +55,15 @@ configuration:
   mistral_model:
     name: Mistral Model
     description: Modelnaam voor Mistral (bijv. mistral-medium-latest).
+  openai_compatible_base_url:
+    name: OpenAI-compatibele basis-URL
+    description: >-
+      Basis-URL van een OpenAI-compatibele API (bijv. http://localhost:11434/v1 voor Ollama, LM Studio of vLLM). Vereist bij AI-provider "openai_compatible".
+  openai_compatible_api_key:
+    name: OpenAI-compatibele API-sleutel
+    description: >-
+      API-sleutel van de OpenAI-compatibele API. Meestal niet nodig bij lokale servers.
+  openai_compatible_model:
+    name: OpenAI-compatibel model
+    description: >-
+      Modelnaam van de OpenAI-compatibele API (bijv. llama3.2). Vereist bij AI-provider "openai_compatible".

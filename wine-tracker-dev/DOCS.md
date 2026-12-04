@@ -54,12 +54,14 @@ edit or delete wines straight from the chat.
 
 ## Configuration
 
-All options are set on the Home Assistant add-on configuration page.
+Currency and language are set on the Home Assistant add-on configuration page.
 
-> **AI settings saved in the app win.** Provider, API key, model and chat model
-> can also be set under **Settings -> AI**, including a connection test. Those
-> values are stored in the database and override both these add-on options and
-> any environment variables.
+> **Recommended: configure AI inside the app.** **Settings -> AI provider**
+> offers a provider picker, model lists loaded from the provider, masked key
+> fields and a connection test. Values saved there are stored in the database
+> and override both these add-on options and any environment variables. The AI
+> options below remain available as an alternative; API keys are masked on the
+> configuration page.
 
 ### General
 

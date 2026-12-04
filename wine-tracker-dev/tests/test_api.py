@@ -1717,6 +1717,7 @@ class TestChatWineEditing:
         data = json.loads(resp.data)
         removed = [e for e in data["entries"] if e["action"] == "removed"]
         assert len(removed) >= 1
+        assert removed[0]["wine_name"] == "Château Test"
 
     @patch("app._call_chat")
     @patch("app.load_options")

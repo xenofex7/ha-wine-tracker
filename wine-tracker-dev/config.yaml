@@ -1,6 +1,6 @@
 name: "Wine Tracker (Dev)"
 description: "Development build of Wine Tracker - unstable, for testing"
-version: "1.11.0-dev.10"
+version: "1.11.0-dev.11"
 slug: "wine_tracker_dev"
 url: "https://github.com/xenofex7/ha-wine-tracker"
 init: false
@@ -26,6 +26,7 @@ options:
   currency: "CHF"
   language: "de"
   ai_provider: "none"
+  chat_model: ""
   anthropic_api_key: ""
   anthropic_model: "claude-opus-4-8"
   openai_api_key: ""
@@ -41,26 +42,25 @@ options:
   openai_compatible_base_url: ""
   openai_compatible_api_key: ""
   openai_compatible_model: ""
-  chat_model: ""
 schema:
   currency: str
   language: str
   ai_provider: list(none|anthropic|openai|openrouter|ollama|minimax|mistral|openai_compatible)
-  anthropic_api_key: str?
+  chat_model: str?
+  anthropic_api_key: password?
   anthropic_model: str?
-  openai_api_key: str?
+  openai_api_key: password?
   openai_model: str?
-  openrouter_api_key: str?
+  openrouter_api_key: password?
   openrouter_model: str?
   ollama_host: str?
   ollama_model: str?
-  minimax_api_key: str?
+  minimax_api_key: password?
   minimax_model: str?
-  mistral_api_key: str?
+  mistral_api_key: password?
   mistral_model: str?
   openai_compatible_base_url: str?
-  openai_compatible_api_key: str?
+  openai_compatible_api_key: password?
   openai_compatible_model: str?
-  chat_model: str?
 map:
   - share:rw
