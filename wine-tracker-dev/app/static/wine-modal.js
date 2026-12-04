@@ -58,7 +58,7 @@ function previewImg(input, previewId) {
     if (!img) { img = document.createElement('img'); preview.prepend(img); }
     img.src = e.target.result;
     preview.childNodes.forEach(function(n) { if (n.nodeType === 3) n.remove(); });
-    var cam = preview.querySelector('.mdi-camera');
+    var cam = preview.querySelector('.lucide-camera');
     if (cam) cam.style.display = 'none';
     var actions = document.getElementById('imgActions');
     if (actions) actions.style.display = '';
@@ -102,11 +102,11 @@ function doDeleteWineImage() {
   var preview = document.getElementById('winePreview');
   var img = preview.querySelector('img');
   if (img) img.remove();
-  var cam = preview.querySelector('.mdi-camera');
+  var cam = preview.querySelector('.lucide-camera');
   if (cam) { cam.style.display = ''; }
   else {
     cam = document.createElement('i');
-    cam.className = 'mdi mdi-camera';
+    cam.className = 'lucide lucide-camera';
     cam.style.cssText = 'font-size:2rem; opacity:.5';
     preview.insertBefore(cam, preview.firstChild);
   }

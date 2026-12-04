@@ -106,7 +106,7 @@ function buildMaturityGraph(w) {
   labels += '</div>';
 
   return '<div class="maturity-section">'
-       + '<h4><i class="mdi mdi-chart-bell-curve-cumulative"></i> ' + escapeHtml(T.maturity_phases || 'Maturity Phases') + '</h4>'
+       + '<h4><i class="lucide lucide-chart-bell-curve"></i> ' + escapeHtml(T.maturity_phases || 'Maturity Phases') + '</h4>'
        + '<div class="maturity-graph">' + svg + labels + '</div>'
        + '</div>';
 }
@@ -138,7 +138,7 @@ function buildTasteProfile(w) {
   if (!hasData) return '';
 
   return '<div class="taste-section">'
-       + '<h4><i class="mdi mdi-palette"></i> ' + escapeHtml(T.taste_profile || 'Taste Profile') + '</h4>'
+       + '<h4><i class="lucide lucide-palette"></i> ' + escapeHtml(T.taste_profile || 'Taste Profile') + '</h4>'
        + '<div class="taste-rows">' + rows + '</div>'
        + '</div>';
 }
@@ -153,7 +153,7 @@ function buildFoodPairings(w) {
   }
 
   return '<div class="food-section">'
-       + '<h4><i class="mdi mdi-silverware-fork-knife"></i> ' + escapeHtml(T.food_pairings || 'Food Pairings') + '</h4>'
+       + '<h4><i class="lucide lucide-utensils"></i> ' + escapeHtml(T.food_pairings || 'Food Pairings') + '</h4>'
        + '<div class="food-pairings">' + tags + '</div>'
        + '</div>';
 }

@@ -47,7 +47,7 @@ edit or delete wines straight from the chat.
 - **Interactive 3D globe** showing your wine regions
 - **Statistics** - donut charts, stock history area chart, total bottles, total liters, value overview and average age
 - **Backup and restore** - export the whole cellar as a ZIP (JSON + CSV + images) and import it back with a duplicate preview
-- **6 themes** with dark and light mode
+- **7 themes** with dark and light mode
 - **7 languages**: DE, EN, FR, IT, ES, PT, NL
 - **REST API** at `/api/summary` for HA sensor integration
 - **Fully responsive** - desktop, tablet and mobile

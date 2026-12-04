@@ -1,13 +1,10 @@
 # Changelog
 
-## 1.11.0-dev.11
+## 1.11.0-dev.12
 
-- Merge the two chat clients into one shared chat.js
-- Make the wine, view and import modals fullscreen on mobile
-- Add migration of HA add-on AI options into the app settings
-- Fix AI calls failing on Claude models that think by default
-- Fix timeline losing wine names after deletion
-- Tidy the add-on configuration page
+- Update icons from Material Design Icons to Lucide
+- Fix missing AI fields on wines added via Vivino or manual entry
+- Add Noir theme in the landing page look and make it the default
 
 
 ## 1.11.0

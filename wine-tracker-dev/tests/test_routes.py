@@ -5,6 +5,7 @@ All requests use AJAX headers to get JSON responses.
 import io
 import json
 import os
+import re
 import sys
 
 from unittest.mock import patch
@@ -138,10 +139,10 @@ class TestIndex:
         assert 'value="list"' in html
         assert 'value="grid"' in html
         assert 'value="table"' in html
-        assert 'mdi-view-module' in html
-        assert 'mdi-view-list' in html
-        assert 'mdi-view-grid' in html
-        assert 'mdi-table' in html
+        assert 'lucide-layout-grid' in html
+        assert 'lucide-list' in html
+        assert 'lucide-grid-3x3' in html
+        assert 'lucide-table' in html
 
     def test_view_mode_js_functions_present(self, client):
         """Index page should contain JS functions for view mode switching."""
@@ -1241,6 +1242,87 @@ class TestDevAuth:
         resp = client.get("/", follow_redirects=False)
         assert resp.status_code == 302
         assert "/login" in resp.headers["Location"]
+
+
+# ── Themes ────────────────────────────────────────────────────────────────────
+
+class TestThemes:
+    """The theme list in theme.js, the picker, the labels and the CSS stay in sync."""
+
+    THEME_FALLBACK = "localStorage.getItem('wine-theme-name')||'noir'"
+
+    def _theme_keys(self, client):
+        js = client.get("/static/theme.js").data.decode()
+        return re.findall(r"\{ key: '(\w+)',", js)
+
+    def test_every_theme_is_selectable_labelled_and_styled(self, client):
+        keys = self._theme_keys(client)
+        page = client.get("/").data.decode()
+        css = client.get("/static/style.css").data.decode()
+        labels = json.loads(re.search(r"data-theme-labels='([^']+)'", page).group(1))
+        assert len(keys) == 7
+        for key in keys:
+            assert f"setThemeName('{key}')" in page
+            assert labels[key].strip()
+            if key != "classic":
+                assert f'html[data-theme="{key}"] {{' in css
+                assert f'html[data-theme="{key}"].light {{' in css
+
+    def test_noir_is_the_default_theme(self, client):
+        assert self._theme_keys(client)[0] == "noir"
+        js = client.get("/static/theme.js").data.decode()
+        assert "|| 'homeassistant'" not in js
+        for path in ("/", "/stats", "/timeline"):
+            assert self.THEME_FALLBACK in client.get(path).data.decode()
+
+    @patch("app.load_options")
+    def test_noir_is_the_default_theme_on_chat_page(self, mock_opts, client):
+        mock_opts.return_value = {
+            "currency": "CHF", "language": "en",
+            "ai_provider": "anthropic", "anthropic_api_key": "sk-test",
+            "anthropic_model": "claude-sonnet-4-20250514",
+        }
+        assert self.THEME_FALLBACK in client.get("/chat").data.decode()
+
+    def test_noir_is_the_default_theme_on_login_page(self, auth_client):
+        client = auth_client({"admin": ("secret", "admin")})
+        assert self.THEME_FALLBACK in client.get("/login").data.decode()
+
+
+# ── Icons ─────────────────────────────────────────────────────────────────────
+
+class TestIcons:
+    """Every icon the UI references ships in the local Lucide stylesheet."""
+
+    def _source_files(self):
+        for folder, extension in (("templates", ".html"), ("static", ".js")):
+            directory = os.path.join(APP_DIR, folder)
+            for name in sorted(os.listdir(directory)):
+                if name.endswith(extension):
+                    yield os.path.join(directory, name)
+
+    def test_every_used_icon_is_defined_in_the_stylesheet(self, client):
+        css = client.get("/static/lucide.css").data.decode()
+        defined = set(re.findall(r"^\.lucide-([a-z0-9-]+) \{", css, re.M))
+        used = set()
+        for path in self._source_files():
+            with open(path, encoding="utf-8") as f:
+                used |= set(re.findall(r"lucide-([a-z0-9-]+)", f.read()))
+        assert len(used) > 50
+        assert used - defined == set()
+
+    def test_pages_load_icons_locally(self, client):
+        for path in ("/", "/stats", "/timeline"):
+            page = client.get(path).data.decode()
+            assert "/static/lucide.css" in page
+            assert "materialdesignicons" not in page
+            assert 'class="mdi' not in page
+
+    def test_login_page_loads_icons_locally(self, auth_client):
+        client = auth_client({"admin": ("secret", "admin")})
+        page = client.get("/login").data.decode()
+        assert "/static/lucide.css" in page
+        assert "materialdesignicons" not in page
 
 
 # ── User preferences ──────────────────────────────────────────────────────────

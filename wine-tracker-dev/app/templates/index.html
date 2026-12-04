@@ -4,10 +4,10 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <link rel="icon" href="{{ url_for('static', filename='favicon.ico') }}" type="image/x-icon">
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@mdi/font@7/css/materialdesignicons.min.css">
+<link rel="stylesheet" href="{{ ingress }}/static/lucide.css">
 <link rel="stylesheet" href="{{ ingress }}/static/style.css">
 <script>
-(function(){var p={{ user_prefs | tojson }};var any=false;for(var k in p){any=true;try{localStorage.setItem(k,p[k])}catch(e){}}window._serverPrefsEmpty=!any;var n=localStorage.getItem('wine-theme-name')||'homeassistant';if(n&&n!=='classic')document.documentElement.setAttribute('data-theme',n);var s=localStorage.getItem('wine-theme')||'system';var e=s==='system'?(window.matchMedia('(prefers-color-scheme:light)').matches?'light':'dark'):s;if(e==='light')document.documentElement.classList.add('light');})();
+(function(){var p={{ user_prefs | tojson }};var any=false;for(var k in p){any=true;try{localStorage.setItem(k,p[k])}catch(e){}}window._serverPrefsEmpty=!any;var n=localStorage.getItem('wine-theme-name')||'noir';if(n&&n!=='classic')document.documentElement.setAttribute('data-theme',n);var s=localStorage.getItem('wine-theme')||'system';var e=s==='system'?(window.matchMedia('(prefers-color-scheme:light)').matches?'light':'dark'):s;if(e==='light')document.documentElement.classList.add('light');})();
 </script>
 <title>Wine Tracker</title>
 </head>
@@ -21,7 +21,7 @@
     <a class="nav-link" href="{{ ingress }}/timeline">{{ t.timeline }}</a>
     <a class="nav-link" href="{{ ingress }}/stats">{{ t.stats_title }}</a>
   </nav>
-  <button class="nav-hamburger" onclick="toggleNavMenu(event)" aria-label="Menu"><i class="mdi mdi-menu"></i></button>
+  <button class="nav-hamburger" onclick="toggleNavMenu(event)" aria-label="Menu"><i class="lucide lucide-menu"></i></button>
   <div class="nav-menu" id="navMenu">
     <a href="{{ ingress }}/" class="nav-menu-item active">{{ t.nav_cellar }}</a>
     {% if ai_enabled %}<a href="#" class="nav-menu-item" onclick="event.preventDefault();toggleNavMenu();toggleChatPanel()">{{ t.chat_title }}</a>{% endif %}
@@ -34,14 +34,14 @@
     <span><span id="wineCountNum">{{ wines|length }}</span> {{ t.stats_pill_wines }}</span>
   </div>
   <div class="search-wrap">
-    <i class="mdi mdi-magnify search-icon"></i>
+    <i class="lucide lucide-search search-icon"></i>
     <input type="text" id="searchInput" placeholder="{{ t.search_placeholder }}" autocomplete="off" oninput="debouncedFilter()">
     <button type="button" class="search-clear icon-btn" aria-label="{{ t.search_clear }}" onclick="clearSearch()">×</button>
   </div>
   {% if used_types|length > 0 %}
   <div class="filter-dropdown-wrap">
     <button class="filter-btn" onclick="handleFilterBtnClick()" title="{{ t.filter_button }}">
-      <i class="mdi mdi-filter-variant"></i>
+      <i class="lucide lucide-list-filter"></i>
       <span class="filter-btn-badge" id="advFilterOuterBadge" hidden></span>
     </button>
     <div class="filter-dropdown" id="filterDropdown">
@@ -76,16 +76,16 @@
       </div>
       <hr class="filter-divider">
       <label class="filter-option toggle-empty-option" id="toggleEmptyBtn" onclick="toggleEmpty()">
-        <i class="mdi mdi-eye-outline"></i> <span class="toggle-empty-label">{{ t.toggle_empty_show }}</span>
+        <i class="lucide lucide-eye"></i> <span class="toggle-empty-label">{{ t.toggle_empty_show }}</span>
       </label>
       <hr class="filter-divider">
       <button type="button" class="filter-option filter-option-advanced" onclick="openAdvancedFilter()">
-        <i class="mdi mdi-filter-cog-outline"></i> {{ t.filter_advanced_show }}
+        <i class="lucide lucide-sliders-horizontal"></i> {{ t.filter_advanced_show }}
       </button>
     </div>
   </div>
   {% endif %}
-  <button class="theme-toggle" onclick="openModal('settingsModal')" title="{{ t.settings_title }}"><i class="mdi mdi-cog"></i></button>
+  <button class="theme-toggle" onclick="openModal('settingsModal')" title="{{ t.settings_title }}"><i class="lucide lucide-settings"></i></button>
 </header>
 
 <!-- Wine Grid -->
@@ -122,7 +122,7 @@
       {% if w['image'] %}
         <img src="{{ ingress }}/uploads/{{ w['image'] }}" alt="{{ w['name'] }}" loading="lazy">
       {% else %}
-        <i class="mdi {{ 'mdi-glass-flute' if w['type'] == 'Schaumwein' else 'mdi-glass-wine' }}"></i>
+        <i class="lucide lucide-wine"></i>
       {% endif %}
     </div>
 
@@ -139,14 +139,14 @@
         <span>{{ w['region'] or '' }}</span>
       </div>
       {% if w['rating'] %}
-      <div class="stars">{% for i in range(w['rating']) %}<i class="mdi mdi-star"></i>{% endfor %}{% for i in range(5 - w['rating']) %}<i class="mdi mdi-star-outline"></i>{% endfor %}</div>
+      <div class="stars">{% for i in range(w['rating']) %}<i class="lucide lucide-star-filled"></i>{% endfor %}{% for i in range(5 - w['rating']) %}<i class="lucide lucide-star"></i>{% endfor %}</div>
       {% endif %}
       <div class="card-extra">
         {% if w['price'] %}<span class="price">{{ currency }} {{ "%.2f"|format(w['price']) }}</span>{% endif %}
-        {% if w['drink_from'] or w['drink_until'] %}<span class="drink-window"><i class="mdi mdi-calendar-range"></i> {{ w['drink_from'] or '?' }}-{{ w['drink_until'] or '?' }}</span>{% endif %}
-        {% if w['grape'] %}<span><i class="mdi mdi-fruit-grapes"></i> {{ w['grape'] }}</span>{% endif %}
-        {% if w['location'] %}<span><i class="mdi mdi-map-marker"></i> {{ w['location'] }}</span>{% endif %}
-        {% if w['vivino_id'] %}<a class="card-vivino-link" href="https://www.vivino.com/w/{{ w['vivino_id'] }}" target="_blank" rel="noopener" onclick="event.stopPropagation()" title="Vivino"><i class="mdi mdi-open-in-new"></i> Vivino</a>{% endif %}
+        {% if w['drink_from'] or w['drink_until'] %}<span class="drink-window"><i class="lucide lucide-calendar-range"></i> {{ w['drink_from'] or '?' }}-{{ w['drink_until'] or '?' }}</span>{% endif %}
+        {% if w['grape'] %}<span><i class="lucide lucide-grape"></i> {{ w['grape'] }}</span>{% endif %}
+        {% if w['location'] %}<span><i class="lucide lucide-map-pin"></i> {{ w['location'] }}</span>{% endif %}
+        {% if w['vivino_id'] %}<a class="card-vivino-link" href="https://www.vivino.com/w/{{ w['vivino_id'] }}" target="_blank" rel="noopener" onclick="event.stopPropagation()" title="Vivino"><i class="lucide lucide-external-link"></i> Vivino</a>{% endif %}
       </div>
       {% if w['notes'] %}
       <div class="card-notes">{{ w['notes'] }}</div>
@@ -162,11 +162,11 @@
       </span>
       <button onclick="changeQty(this,1)" title="{{ t.btn_more }}" style="padding:.5rem .65rem">+</button>
       <button onclick="editFromCard(this)"
-              title="{{ t.btn_edit }}" style="border-left:1px solid var(--border)"><i class="mdi mdi-pencil"></i></button>
+              title="{{ t.btn_edit }}" style="border-left:1px solid var(--border)"><i class="lucide lucide-pencil"></i></button>
       <button onclick="dupFromCard(this)"
-              title="{{ t.btn_duplicate }}"><i class="mdi mdi-content-copy"></i></button>
+              title="{{ t.btn_duplicate }}"><i class="lucide lucide-copy"></i></button>
       <button class="danger" title="{{ t.btn_delete }}"
-              onclick="deleteFromCard(this)"><i class="mdi mdi-delete"></i></button>
+              onclick="deleteFromCard(this)"><i class="lucide lucide-trash-2"></i></button>
     </div>
     {% endif %}
   </div>
@@ -215,7 +215,7 @@
       <button class="modal-close icon-btn" aria-label="{{ t.btn_close }}" onclick="closeModal('deleteModal')">×</button>
     </div>
     <div class="delete-confirm-body">
-      <div class="delete-confirm-icon"><i class="mdi mdi-glass-wine"></i></div>
+      <div class="delete-confirm-icon"><i class="lucide lucide-wine"></i></div>
       <div class="delete-confirm-msg">
         <span class="delete-confirm-name" id="deleteWineName"></span> {{ t.delete_really }}
       </div>
@@ -307,13 +307,13 @@ function renderTableView() {
 
   // Header
   var thead = '<thead><tr>'
-    + '<th class="wine-table-sortable wine-table-type col-type" data-sort="type"><i class="mdi mdi-swap-vertical"></i></th>'
-    + '<th class="wine-table-sortable wine-table-col-name col-name" data-sort="name">' + (T.table_col_name || 'Name') + ' <i class="mdi mdi-swap-vertical"></i></th>'
-    + '<th class="wine-table-sortable wine-table-col-year col-year" data-sort="year">' + (T.table_col_year || 'Year') + ' <i class="mdi mdi-swap-vertical"></i></th>'
-    + '<th class="wine-table-sortable wine-table-col-region col-region" data-sort="region">' + (T.table_col_region || 'Region') + ' <i class="mdi mdi-swap-vertical"></i></th>'
-    + '<th class="wine-table-sortable wine-table-col-grape col-grape" data-sort="grape">' + (T.table_col_grape || 'Grape') + ' <i class="mdi mdi-swap-vertical"></i></th>'
-    + '<th class="wine-table-sortable wine-table-right wine-table-col-price col-price" data-sort="price">' + (T.table_col_price || 'Price') + ' <i class="mdi mdi-swap-vertical"></i></th>'
-    + '<th class="wine-table-sortable wine-table-right wine-table-col-qty col-qty" data-sort="quantity">' + (T.table_col_quantity || 'Qty') + ' <i class="mdi mdi-swap-vertical"></i></th>'
+    + '<th class="wine-table-sortable wine-table-type col-type" data-sort="type"><i class="lucide lucide-arrow-up-down"></i></th>'
+    + '<th class="wine-table-sortable wine-table-col-name col-name" data-sort="name">' + (T.table_col_name || 'Name') + ' <i class="lucide lucide-arrow-up-down"></i></th>'
+    + '<th class="wine-table-sortable wine-table-col-year col-year" data-sort="year">' + (T.table_col_year || 'Year') + ' <i class="lucide lucide-arrow-up-down"></i></th>'
+    + '<th class="wine-table-sortable wine-table-col-region col-region" data-sort="region">' + (T.table_col_region || 'Region') + ' <i class="lucide lucide-arrow-up-down"></i></th>'
+    + '<th class="wine-table-sortable wine-table-col-grape col-grape" data-sort="grape">' + (T.table_col_grape || 'Grape') + ' <i class="lucide lucide-arrow-up-down"></i></th>'
+    + '<th class="wine-table-sortable wine-table-right wine-table-col-price col-price" data-sort="price">' + (T.table_col_price || 'Price') + ' <i class="lucide lucide-arrow-up-down"></i></th>'
+    + '<th class="wine-table-sortable wine-table-right wine-table-col-qty col-qty" data-sort="quantity">' + (T.table_col_quantity || 'Qty') + ' <i class="lucide lucide-arrow-up-down"></i></th>'
     + '</tr></thead>';
 
   // Body
@@ -329,9 +329,9 @@ function renderTableView() {
     if (d.drink_until) {
       var yr = new Date().getFullYear();
       var until = parseInt(d.drink_until);
-      if (until < yr) drinkIcon = ' <i class="mdi mdi-alert" style="color:var(--danger);font-size:.75rem" title="' + T.filter_dw_past + '"></i>';
-      else if (until === yr) drinkIcon = ' <i class="mdi mdi-alert" style="color:var(--warning);font-size:.75rem" title="' + T.filter_dw_last + '"></i>';
-      else drinkIcon = ' <i class="mdi mdi-check-circle" style="color:var(--success);font-size:.75rem" title="' + T.filter_dw_in + '"></i>';
+      if (until < yr) drinkIcon = ' <i class="lucide lucide-triangle-alert" style="color:var(--danger);font-size:.75rem" title="' + T.filter_dw_past + '"></i>';
+      else if (until === yr) drinkIcon = ' <i class="lucide lucide-triangle-alert" style="color:var(--warning);font-size:.75rem" title="' + T.filter_dw_last + '"></i>';
+      else drinkIcon = ' <i class="lucide lucide-circle-check" style="color:var(--success);font-size:.75rem" title="' + T.filter_dw_in + '"></i>';
     }
     tbody += '<tr class="wine-table-row' + (parseInt(d.quantity) === 0 ? ' empty' : '') + '" data-card-id="' + d.id + '" onclick="viewWineById(\'' + d.id + '\')" tabindex="0"' + hidden + '>'
       + '<td class="wine-table-type col-type">' + typeDot + '</td>'
@@ -375,13 +375,13 @@ function renderTableView() {
     var tbodyEl = table.querySelector('tbody');
     rows.forEach(function(r) { tbodyEl.appendChild(r); });
     // Update sort icons
-    table.querySelectorAll('.wine-table-sortable .mdi').forEach(function(icon) {
-      icon.className = 'mdi mdi-swap-vertical';
+    table.querySelectorAll('.wine-table-sortable .lucide').forEach(function(icon) {
+      icon.className = 'lucide lucide-arrow-up-down';
       icon.style.opacity = '.5';
     });
-    var activeTh = table.querySelector('[data-sort="' + key + '"] .mdi');
+    var activeTh = table.querySelector('[data-sort="' + key + '"] .lucide');
     if (activeTh) {
-      activeTh.className = 'mdi ' + (asc ? 'mdi-chevron-up' : 'mdi-chevron-down');
+      activeTh.className = 'lucide ' + (asc ? 'lucide-chevron-up' : 'lucide-chevron-down');
       activeTh.style.opacity = '1';
     }
   }
@@ -488,7 +488,7 @@ function applyFilters() {
       emptyState = document.createElement('div');
       emptyState.className = 'empty-state';
       emptyState.style.gridColumn = '1/-1';
-      emptyState.innerHTML = '<div><i class="mdi mdi-magnify" style="font-size:4rem"></i></div><p>' + T.empty_no_results + '</p>';
+      emptyState.innerHTML = '<div><i class="lucide lucide-search" style="font-size:4rem"></i></div><p>' + T.empty_no_results + '</p>';
       grid.appendChild(emptyState);
     }
     emptyState.style.display = '';
@@ -630,9 +630,9 @@ function filterByDrinkWindow(val) {
 function toggleEmpty() {
   showEmpty = !showEmpty;
   var btn = document.getElementById('toggleEmptyBtn');
-  var icon = btn.querySelector('i.mdi');
+  var icon = btn.querySelector('i.lucide');
   var label = btn.querySelector('.toggle-empty-label');
-  if (icon) icon.className = 'mdi ' + (showEmpty ? 'mdi-eye-off-outline' : 'mdi-eye-outline');
+  if (icon) icon.className = 'lucide ' + (showEmpty ? 'lucide-eye-off' : 'lucide-eye');
   if (label) label.textContent = showEmpty ? T.toggle_empty_hide : T.toggle_empty_show;
   applyFilters();
 }
@@ -700,9 +700,9 @@ function setShowEmptyDefault(enabled) {
   showEmpty = enabled;
   applyFilters();
   // Sync the quick-toggle button label/icon
-  var icon = document.querySelector('#toggleEmptyBtn .mdi');
+  var icon = document.querySelector('#toggleEmptyBtn .lucide');
   var label = document.querySelector('#toggleEmptyBtn .toggle-empty-label');
-  if (icon) icon.className = 'mdi ' + (showEmpty ? 'mdi-eye-off-outline' : 'mdi-eye-outline');
+  if (icon) icon.className = 'lucide ' + (showEmpty ? 'lucide-eye-off' : 'lucide-eye');
   if (label) label.textContent = showEmpty ? T.toggle_empty_hide : T.toggle_empty_show;
 }
 
@@ -954,26 +954,22 @@ function refreshRegionList() {
   dl.innerHTML = sorted.map(function(v) { return '<option value="' + v.replace(/"/g, '&quot;') + '">'; }).join('');
 }
 
-function wineIcon(type) {
-  if (type === 'Schaumwein') return '<i class="mdi mdi-glass-flute"></i>';
-  return '<i class="mdi mdi-glass-wine"></i>';
-}
 
 function renderCard(w) {
   var stars = '';
   if (w.rating) {
-    stars = '<div class="stars">' + '<i class="mdi mdi-star"></i>'.repeat(w.rating) + '<i class="mdi mdi-star-outline"></i>'.repeat(5 - w.rating) + '</div>';
+    stars = '<div class="stars">' + '<i class="lucide lucide-star-filled"></i>'.repeat(w.rating) + '<i class="lucide lucide-star"></i>'.repeat(5 - w.rating) + '</div>';
   }
   var extra = '';
   if (w.price) extra += '<span class="price">' + escapeHtml(CURRENCY) + ' ' + Number(w.price).toFixed(2) + '</span>';
-  if (w.drink_from || w.drink_until) extra += '<span class="drink-window"><i class="mdi mdi-calendar-range"></i> ' + (w.drink_from || '?') + '-' + (w.drink_until || '?') + '</span>';
-  if (w.grape) extra += '<span><i class="mdi mdi-fruit-grapes"></i> ' + escapeHtml(w.grape) + '</span>';
-  if (w.location) extra += '<span><i class="mdi mdi-map-marker"></i> ' + escapeHtml(w.location) + '</span>';
-  if (w.vivino_id) extra += '<a class="card-vivino-link" href="https://www.vivino.com/w/' + encodeURIComponent(w.vivino_id) + '" target="_blank" rel="noopener" onclick="event.stopPropagation()" title="Vivino"><i class="mdi mdi-open-in-new"></i> Vivino</a>';
+  if (w.drink_from || w.drink_until) extra += '<span class="drink-window"><i class="lucide lucide-calendar-range"></i> ' + (w.drink_from || '?') + '-' + (w.drink_until || '?') + '</span>';
+  if (w.grape) extra += '<span><i class="lucide lucide-grape"></i> ' + escapeHtml(w.grape) + '</span>';
+  if (w.location) extra += '<span><i class="lucide lucide-map-pin"></i> ' + escapeHtml(w.location) + '</span>';
+  if (w.vivino_id) extra += '<a class="card-vivino-link" href="https://www.vivino.com/w/' + encodeURIComponent(w.vivino_id) + '" target="_blank" rel="noopener" onclick="event.stopPropagation()" title="Vivino"><i class="lucide lucide-external-link"></i> Vivino</a>';
 
   var imgHtml = w.image
     ? '<img src="' + INGRESS + '/uploads/' + encodeURIComponent(w.image) + '" alt="' + escapeHtml(w.name) + '" loading="lazy">'
-    : wineIcon(w.type);
+    : '<i class="lucide lucide-wine"></i>';
 
   var notesHtml = w.notes ? '<div class="card-notes">' + escapeHtml(w.notes) + '</div>' : '';
 
@@ -1005,9 +1001,9 @@ function renderCard(w) {
       '<button onclick="changeQty(this,-1)" title="' + T.btn_less + '" style="padding:.5rem .65rem">−</button>' +
       '<span class="qty-display" style="flex:1;display:flex;align-items:center;justify-content:center;font-size:.85rem;color:var(--gold);font-weight:700;">' + w.quantity + '</span>' +
       '<button onclick="changeQty(this,1)" title="' + T.btn_more + '" style="padding:.5rem .65rem">+</button>' +
-      '<button onclick="editFromCard(this)" title="' + T.btn_edit + '" style="border-left:1px solid var(--border)"><i class="mdi mdi-pencil"></i></button>' +
-      '<button onclick="dupFromCard(this)" title="' + T.btn_duplicate + '"><i class="mdi mdi-content-copy"></i></button>' +
-      '<button class="danger" title="' + T.btn_delete + '" onclick="deleteFromCard(this)"><i class="mdi mdi-delete"></i></button>' +
+      '<button onclick="editFromCard(this)" title="' + T.btn_edit + '" style="border-left:1px solid var(--border)"><i class="lucide lucide-pencil"></i></button>' +
+      '<button onclick="dupFromCard(this)" title="' + T.btn_duplicate + '"><i class="lucide lucide-copy"></i></button>' +
+      '<button class="danger" title="' + T.btn_delete + '" onclick="deleteFromCard(this)"><i class="lucide lucide-trash-2"></i></button>' +
     '</div>');
 }
 
@@ -1347,9 +1343,9 @@ document.getElementById('deleteForm').addEventListener('submit', function(e) {
 
 // Sync quick-toggle button label/icon with persisted showEmpty preference
 (function() {
-  var icon = document.querySelector('#toggleEmptyBtn .mdi');
+  var icon = document.querySelector('#toggleEmptyBtn .lucide');
   var label = document.querySelector('#toggleEmptyBtn .toggle-empty-label');
-  if (icon) icon.className = 'mdi ' + (showEmpty ? 'mdi-eye-off-outline' : 'mdi-eye-outline');
+  if (icon) icon.className = 'lucide ' + (showEmpty ? 'lucide-eye-off' : 'lucide-eye');
   if (label) label.textContent = showEmpty ? T.toggle_empty_hide : T.toggle_empty_show;
 })();
 
@@ -1382,7 +1378,7 @@ function applyDrinkWindowWarning(root) {
     }
     span.classList.add(cls);
     var icon = document.createElement('i');
-    icon.className = 'mdi mdi-alert drink-warn';
+    icon.className = 'lucide lucide-triangle-alert drink-warn';
     icon.title = cls === 'expired' ? 'Past drink window' : 'Last year to drink';
     span.appendChild(icon);
   });
@@ -1441,22 +1437,22 @@ initImageShimmer();
 <script src="{{ ingress }}/static/filter-advanced.js"></script>
 
 {% include '_chat_panel.html' %}
-{% if not auth_readonly %}<button class="fab" onclick="openWineModal()" title="{{ t.btn_add_wine }}"><i class="mdi mdi-plus"></i></button>{% endif %}
+{% if not auth_readonly %}<button class="fab" onclick="openWineModal()" title="{{ t.btn_add_wine }}"><i class="lucide lucide-plus"></i></button>{% endif %}
 
 <nav class="bottom-tab-bar">
   <a class="tab-item active" href="{{ ingress }}/">
-    <i class="mdi mdi-bottle-wine"></i><span>{{ t.nav_cellar }}</span>
+    <i class="lucide lucide-bottle-wine"></i><span>{{ t.nav_cellar }}</span>
   </a>
   {% if ai_enabled %}
   <a class="tab-item" href="{{ ingress }}/chat">
-    <i class="mdi mdi-chat"></i><span>{{ t.chat_title }}</span>
+    <i class="lucide lucide-message-circle"></i><span>{{ t.chat_title }}</span>
   </a>
   {% endif %}
   <a class="tab-item" href="{{ ingress }}/timeline">
-    <i class="mdi mdi-timeline-text-outline"></i><span>{{ t.timeline }}</span>
+    <i class="lucide lucide-timeline"></i><span>{{ t.timeline }}</span>
   </a>
   <a class="tab-item" href="{{ ingress }}/stats">
-    <i class="mdi mdi-chart-bar"></i><span>{{ t.stats_title }}</span>
+    <i class="lucide lucide-chart-column"></i><span>{{ t.stats_title }}</span>
   </a>
 </nav>
 

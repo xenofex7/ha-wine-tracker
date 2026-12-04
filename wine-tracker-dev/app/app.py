@@ -2295,8 +2295,8 @@ def _analyze_wine_from_context(opts, image_b64, media_type, wine_context):
     """Call the configured AI provider to extract/enrich wine fields.
 
     Returns a dict of wine fields (may be partial), or raises on error.
-    Accepts image, text context, or both. Used by both the /api/reanalyze-wine
-    HTTP endpoint and the chat ADD_WINE enrichment pass.
+    Accepts image, text context, or both. Used by the /api/reanalyze-wine
+    HTTP endpoint and by enrich_wine().
     """
     context_parts = []
     if wine_context.get("name"):   context_parts.append(f"Name: {wine_context['name']}")
@@ -2339,6 +2339,41 @@ def _analyze_wine_from_context(opts, image_b64, media_type, wine_context):
     return fields
 
 
+def enrich_wine(db, wine_id):
+    """Fill a stored wine's empty AI fields from the configured provider.
+
+    Returns False without calling the provider when no AI is configured.
+    """
+    opts = load_options()
+    if opts.get("ai_provider", "none").strip().lower() == "none" or not _is_ai_configured(opts):
+        return False
+    wine = db.execute("SELECT * FROM wines WHERE id=?", (wine_id,)).fetchone()
+    image_b64, media_type = _load_image_b64(wine["image"])
+    fields = _analyze_wine_from_context(opts, image_b64, media_type, {
+        "name": wine["name"], "year": wine["year"], "type": wine["type"],
+        "region": wine["region"], "grape": wine["grape"],
+    })
+
+    updates = {}
+    for key in ("maturity_data", "taste_profile", "food_pairings"):
+        if not wine[key] and fields.get(key):
+            updates[key] = json.dumps(fields[key])
+    for key in ("drink_from", "drink_until"):
+        if not wine[key] and fields.get(key):
+            try:
+                updates[key] = int(fields[key])
+            except (ValueError, TypeError):
+                pass
+    if not wine["notes"] and fields.get("notes"):
+        updates["notes"] = str(fields["notes"]).strip()
+
+    if updates:
+        assignments = ", ".join(f"{key} = ?" for key in updates)
+        db.execute(f"UPDATE wines SET {assignments} WHERE id = ?", (*updates.values(), wine_id))
+        db.commit()
+    return True
+
+
 @app.route("/api/reanalyze-wine", methods=["POST"])
 def reanalyze_wine():
     """Re-analyze a wine using image, text context, or both."""
@@ -2372,6 +2407,24 @@ def reanalyze_wine():
         if "timeout" in error_msg.lower():
             return jsonify({"ok": False, "error": "timeout"}), 500
         return jsonify({"ok": False, "error": "api_error", "message": error_msg}), 500
+
+
+@app.route("/api/enrich-wine/<int:wine_id>", methods=["POST"])
+def enrich_wine_route(wine_id):
+    """Complete the empty AI fields of a wine that was saved without them."""
+    db = get_db()
+    if not db.execute("SELECT 1 FROM wines WHERE id=?", (wine_id,)).fetchone():
+        return jsonify({"ok": False, "error": "not_found"}), 404
+    try:
+        if not enrich_wine(db, wine_id):
+            return jsonify({"ok": False, "error": "no_api_key"}), 400
+    except json.JSONDecodeError:
+        app.logger.exception("AI enrich-wine JSON parse error")
+        return jsonify({"ok": False, "error": "parse_error"}), 500
+    except Exception as e:
+        app.logger.exception("AI enrich-wine error: %s", e)
+        return jsonify({"ok": False, "error": "api_error", "message": str(e)}), 500
+    return jsonify({"ok": True, "wine": wine_json(wine_id), "stats": stats_json()})
 
 
 
@@ -2863,58 +2916,8 @@ def _process_chat_add_wine(response_text, session_id, session_images, db):
     log_timeline(db, wine_id, "added", quantity)
     db.commit()
 
-    # Enrichment pass: the chat ADD_WINE block is intentionally small and
-    # doesn't include maturity_data/taste_profile/food_pairings. Run the same
-    # AI analysis used by the "Reload" button so the new wine gets the full
-    # maturity graph, taste profile and food pairings out of the box.
     try:
-        opts = load_options()
-        if opts.get("ai_provider", "none").strip().lower() != "none" and _is_ai_configured(opts):
-            image_b64, media_type = _load_image_b64(wine_image)
-            wine_ctx = {
-                "name":   name,
-                "year":   year,
-                "type":   wine_type,
-                "region": data.get("region", ""),
-                "grape":  data.get("grape", ""),
-            }
-            enriched = _analyze_wine_from_context(opts, image_b64, media_type, wine_ctx)
-
-            updates = []
-            params = []
-            maturity = enriched.get("maturity_data")
-            if maturity:
-                updates.append("maturity_data = ?")
-                params.append(json.dumps(maturity))
-            taste = enriched.get("taste_profile")
-            if taste:
-                updates.append("taste_profile = ?")
-                params.append(json.dumps(taste))
-            pairings = enriched.get("food_pairings")
-            if pairings:
-                updates.append("food_pairings = ?")
-                params.append(json.dumps(pairings))
-            # Only fill drink window from enrichment if the chat didn't supply one
-            if drink_from is None and enriched.get("drink_from"):
-                try:
-                    updates.append("drink_from = ?")
-                    params.append(int(enriched["drink_from"]))
-                except (ValueError, TypeError):
-                    pass
-            if drink_until is None and enriched.get("drink_until"):
-                try:
-                    updates.append("drink_until = ?")
-                    params.append(int(enriched["drink_until"]))
-                except (ValueError, TypeError):
-                    pass
-
-            if updates:
-                params.append(wine_id)
-                db.execute(
-                    f"UPDATE wines SET {', '.join(updates)} WHERE id = ?",
-                    params,
-                )
-                db.commit()
+        enrich_wine(db, wine_id)
     except Exception as e:
         app.logger.warning("Chat ADD_WINE enrichment failed for wine %s: %s", wine_id, e)
 
