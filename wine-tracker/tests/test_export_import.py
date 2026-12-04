@@ -550,6 +550,28 @@ class TestImportRoutes:
         )
         return json.loads(resp.data)
 
+    def test_import_restores_full_timeline_of_wine(self, client, db, sample_wine):
+        client.post(
+            f"/edit/{sample_wine['wine']['id']}",
+            data={"name": "Château Test", "quantity": "2"},
+            headers=AJAX,
+        )
+        zip_bytes = client.get("/export").data
+
+        db.execute("DELETE FROM wines")
+        db.execute("DELETE FROM timeline")
+        db.commit()
+        self._import(client, zip_bytes)
+
+        rows = db.execute("SELECT action, quantity FROM timeline ORDER BY id").fetchall()
+        assert [tuple(r) for r in rows] == [("added", 3), ("consumed", 1)]
+
+    def test_reimport_keeps_timeline_of_existing_wine(self, client, db, sample_wine):
+        zip_bytes = client.get("/export").data
+        self._import(client, zip_bytes)
+        rows = db.execute("SELECT action, quantity FROM timeline").fetchall()
+        assert [tuple(r) for r in rows] == [("added", 3)]
+
     def test_import_restores_timeline_of_deleted_wine(self, client, db, sample_wine):
         """Entries of a deleted wine come back with its name, apart from imported wines."""
         client.post(f"/delete/{sample_wine['wine']['id']}", headers=AJAX)

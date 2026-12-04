@@ -547,6 +547,7 @@ def apply_import(parsed: dict, matches: list[dict], db, upload_dir: str,
     lowest_wine_id = db.execute("SELECT MIN(wine_id) FROM timeline").fetchone()[0] or 0
     next_deleted_wine_id = min(lowest_wine_id, 0) - 1
     deleted_wine_ids: dict = {}
+    wine_ids_with_timeline = {r[0] for r in db.execute("SELECT DISTINCT wine_id FROM timeline")}
     for entry in timeline_entries:
         orig = entry.get("wine_id")
         new_id = id_map.get(orig)
@@ -560,9 +561,7 @@ def apply_import(parsed: dict, matches: list[dict], db, upload_dir: str,
                 deleted_wine_ids[orig] = next_deleted_wine_id
                 next_deleted_wine_id -= 1
             new_id = deleted_wine_ids[orig]
-        elif db.execute(
-            "SELECT 1 FROM timeline WHERE wine_id=? LIMIT 1", (new_id,)
-        ).fetchone():
+        elif new_id in wine_ids_with_timeline:
             continue
         db.execute(
             "INSERT INTO timeline (wine_id, action, quantity, timestamp, wine_name) VALUES (?,?,?,?,?)",
