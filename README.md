@@ -277,8 +277,10 @@ the uploaded images, and survives updates, restarts and Home Assistant updates.
 ## Usage
 
 Add a wine with the **+** button and pick one of three ways: snap a label photo
-for AI recognition, search Vivino by name, or fill in the fields yourself. The
-AI route also fills maturity phases, taste profile and food pairings.
+for AI recognition, search Vivino by name, or fill in the fields yourself. With
+an AI provider configured, maturity phases, taste profile and food pairings are
+filled in on all three routes. For wines added earlier, use **Missing AI data**
+in the AI provider settings.
 
 Use the quick filter in the header for type, vintage and grape. For anything
 beyond that, open the advanced filter: conditions across all fields are

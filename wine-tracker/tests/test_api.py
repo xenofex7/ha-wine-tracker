@@ -428,6 +428,54 @@ class TestEnrichWine:
         assert "if (String(_editWineId) === String(wineId)) mergeEnrichedWineIntoForm(data.wine);" in page
 
 
+# ── GET /api/enrich-wine/pending ──────────────────────────────────────────────
+
+class TestEnrichPending:
+    TASTE = json.dumps({"body": 4, "tannin": 3, "acidity": 3, "sweetness": 1})
+
+    def _add(self, client, name, **overrides):
+        form = {"name": name, "type": "Rotwein", "quantity": "1"}
+        form.update(overrides)
+        return client.post("/add", data=form, headers=AJAX).get_json()["wine"]["id"]
+
+    def test_lists_wines_in_stock_without_ai_fields(self, client):
+        first = self._add(client, "No AI data")
+        self._add(client, "Has taste profile", taste_profile=self.TASTE)
+        self._add(client, "Has pairings", food_pairings=json.dumps(["Asado"]))
+        self._add(client, "Empty bottle", quantity="0")
+        second = self._add(client, "Also no AI data")
+
+        resp = client.get("/api/enrich-wine/pending")
+
+        assert resp.status_code == 200
+        assert resp.get_json() == {"ok": True, "ids": [first, second]}
+
+    @patch("app._call_ai_single")
+    @patch("app.load_options")
+    def test_enriched_wine_is_no_longer_pending(self, mock_opts, mock_single, client):
+        mock_opts.return_value = TestEnrichWine.AI_OPTS
+        mock_single.return_value = TestEnrichWine.AI_JSON
+        wine_id = self._add(client, "No AI data")
+
+        client.post(f"/api/enrich-wine/{wine_id}")
+
+        assert client.get("/api/enrich-wine/pending").get_json()["ids"] == []
+
+    @patch("app.load_options")
+    def test_settings_offer_the_backfill_when_ai_is_configured(self, mock_opts, client):
+        mock_opts.return_value = TestEnrichWine.AI_OPTS
+
+        page = client.get("/").data.decode()
+
+        assert 'onclick="aiBackfillStart()"' in page
+        theme_js = client.get("/static/theme.js").data.decode()
+        assert "'/api/enrich-wine/pending'" in theme_js
+        assert "'/api/enrich-wine/' + ids[index]" in theme_js
+
+    def test_settings_hide_the_backfill_without_ai_provider(self, client):
+        assert "aiBackfillStart()" not in client.get("/").data.decode()
+
+
 # ── GET /api/vivino-search ────────────────────────────────────────────────────
 
 def _mock_vivino_session(MockSession, *, api_response=None, raise_error=None):

@@ -2413,6 +2413,19 @@ def reanalyze_wine():
         return jsonify({"ok": False, "error": "api_error", "message": error_msg}), 500
 
 
+@app.route("/api/enrich-wine/pending")
+def enrich_wine_pending():
+    """List the wines in stock that have no AI fields yet."""
+    rows = get_db().execute(
+        "SELECT id FROM wines WHERE quantity > 0"
+        " AND COALESCE(maturity_data, '') = ''"
+        " AND COALESCE(taste_profile, '') = ''"
+        " AND COALESCE(food_pairings, '') = ''"
+        " ORDER BY id"
+    ).fetchall()
+    return jsonify({"ok": True, "ids": [row["id"] for row in rows]})
+
+
 @app.route("/api/enrich-wine/<int:wine_id>", methods=["POST"])
 def enrich_wine_route(wine_id):
     """Complete the empty AI fields of a wine that was saved without them."""
