@@ -391,6 +391,13 @@ class TestImportRoutes:
         assert body["counts"]["duplicates"] == 1
         assert body["counts"]["new"] == 0
 
+    def test_preview_stores_upload_in_test_data_dir(self, client, sample_wine):
+        import app as wine_app
+
+        preview = json.loads(self._upload(client, client.get("/export").data, "b.zip").data)
+        stored = os.path.join(wine_app.DATA_DIR, "import_tmp", f"{preview['token']}.zip")
+        assert os.path.isfile(stored)
+
     def test_commit_skip_keeps_existing(self, client, db, sample_wine):
         zip_bytes = client.get("/export").data
         preview = json.loads(self._upload(client, zip_bytes, "b.zip").data)
