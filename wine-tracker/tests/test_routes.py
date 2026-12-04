@@ -1332,6 +1332,35 @@ class TestIcons:
         assert "materialdesignicons" not in page
 
 
+# ── Frontend libraries ────────────────────────────────────────────────────────
+
+class TestVendoredLibraries:
+    """The UI works without internet access: no script or style comes from a CDN."""
+
+    EXTERNAL_ASSET = re.compile(r"""(?:<script[^>]+src|<link[^>]+href|\bimport[^;'"]*)\s*=?\s*['"]https?://""")
+
+    @patch("app.load_options")
+    def test_pages_load_no_external_assets(self, mock_opts, client):
+        mock_opts.return_value = {
+            "currency": "CHF", "language": "en",
+            "ai_provider": "anthropic", "anthropic_api_key": "sk-test",
+            "anthropic_model": "claude-sonnet-4-20250514",
+        }
+        for path in ("/", "/stats", "/timeline", "/chat"):
+            page = client.get(path).data.decode()
+            assert self.EXTERNAL_ASSET.search(page) is None, path
+
+    def test_vendored_libraries_are_served(self, client):
+        for name in ("marked", "dompurify", "cobe", "phenomenon"):
+            resp = client.get(f"/static/vendor/{name}.js")
+            assert resp.status_code == 200
+            assert resp.mimetype in ("text/javascript", "application/javascript")
+
+    def test_globe_library_imports_its_dependency_locally(self, client):
+        cobe = client.get("/static/vendor/cobe.js").data.decode()
+        assert 'from"./phenomenon.js"' in cobe
+
+
 # ── User preferences ──────────────────────────────────────────────────────────
 
 class TestUserPrefs:
