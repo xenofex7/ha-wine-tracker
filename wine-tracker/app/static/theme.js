@@ -372,6 +372,23 @@ function openWineById(id) {
     });
 }
 
+// ── Info tips (settings labels) ──────────────────────────────────────────────
+function positionInfoTip(tip) {
+  var text = tip.querySelector('.info-tip-text');
+  var r = tip.getBoundingClientRect();
+  var top = r.bottom + 4;
+  if (top + text.offsetHeight > window.innerHeight - 8) top = r.top - text.offsetHeight - 4;
+  text.style.top = top + 'px';
+  text.style.left = Math.max(8, Math.min(r.left, window.innerWidth - text.offsetWidth - 8)) + 'px';
+}
+
+['mouseover', 'focusin'].forEach(function(type) {
+  document.addEventListener(type, function(e) {
+    var tip = e.target.closest('.info-tip');
+    if (tip) positionInfoTip(tip);
+  });
+});
+
 // ── Settings modal tabs ──────────────────────────────────────────────────────
 
 function switchSettingsTab(name) {

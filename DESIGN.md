@@ -186,6 +186,7 @@ Named special cases remain: lightbox image `0 0 40px .6`, sommelier drawer `4px 
 - **Dropdown list** (theme, model, filter): BG `--surface`, r10, `--shadow`; item `.6rem .8rem`, hover `--bg`, active accent tint 8%; inside the settings modal `position: fixed` z10000. The filter dropdown migrates from `--bg` to `--surface`.
 - **Popover** (qty, reload, Vivino ID): BG `--surface`, r10, shadow floating, padding by content (.3-.75rem).
 - **Tooltip** (charts): like popover, z500.
+- **Info tip** (settings labels): `lucide-info` `.9rem` in `--muted` directly behind the label, text on hover and keyboard/touch focus in a tooltip (`--surface`, 1px border, r10, shadow floating, `.75rem`, max 320px, z500), `position: fixed` and placed by `positionInfoTip()` below the icon, above it when the viewport ends, so the scrolling modal body never clips it. Explanatory texts for a setting go here, not in a hint line below the label.
 
 ### Toasts
 

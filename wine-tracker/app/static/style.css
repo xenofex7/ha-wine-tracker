@@ -1264,7 +1264,6 @@ textarea { resize: vertical; min-height: 70px; font-family: inherit; }
 .settings-row-control .ai-field { font-family: monospace; font-size: .85rem; }
 .settings-row--top { align-items: flex-start; }
 .settings-row--top > .settings-row-label { padding-top: .75rem; }
-.settings-row-control > .data-row-hint { margin-top: .35rem; }
 .ai-actions { display: flex; flex-wrap: wrap; gap: .5rem; }
 .ai-actions .ai-action-btn {
   flex: 0 0 auto; width: auto; min-width: 0; margin-top: 0;
@@ -1353,12 +1352,24 @@ textarea { resize: vertical; min-height: 70px; font-family: inherit; }
   .settings-footer-logout:hover { color: var(--accent); }
 }
 
-/* Data section (Export / Import) - inherits settings-row layout, adds hint
-   below the label and aligns label to the top so long text wraps naturally. */
-.data-row { align-items: flex-start; }
-.data-row-hint {
-  font-size: .7rem; color: var(--muted); opacity: .8;
-  margin-top: .25rem; line-height: 1.35;
+/* Info tip: (i) behind a settings label, text on hover or focus */
+.info-tip {
+  display: inline-flex; vertical-align: middle; margin-left: .25rem;
+  border-radius: 4px; color: var(--muted); font-size: .9rem; cursor: help;
+  transition: color .15s;
+}
+.info-tip-text {
+  display: none; position: fixed; z-index: 500;
+  width: max-content; max-width: min(320px, 80vw); padding: .5rem .75rem;
+  background: var(--surface); border: 1px solid var(--border); border-radius: 10px;
+  box-shadow: 0 8px 24px rgba(0,0,0,.4);
+  font-size: .75rem; line-height: 1.35; color: var(--text);
+}
+.info-tip:focus { color: var(--text); }
+.info-tip:focus .info-tip-text { display: block; }
+@media (hover: hover) {
+  .info-tip:hover { color: var(--text); }
+  .info-tip:hover .info-tip-text { display: block; }
 }
 
 /* Uniform button size for Export / Import / Logout actions.

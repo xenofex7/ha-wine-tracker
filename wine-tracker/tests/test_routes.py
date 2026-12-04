@@ -1372,6 +1372,38 @@ class TestIcons:
 
 # ── Frontend libraries ────────────────────────────────────────────────────────
 
+class TestSettingsInfoTips:
+    HINT_KEYS = [
+        "settings_chat_instructions_hint", "settings_chat_wine_fields_hint", "settings_chat_context_hint",
+        "settings_ai_chat_model_hint", "ai_backfill_hint", "data_export_hint", "data_import_hint",
+    ]
+
+    @patch("app.load_options")
+    def test_hints_sit_in_an_info_tip_behind_the_label(self, mock_opts, client):
+        import app as wine_app
+        mock_opts.return_value = TestChatPage.AI_OPTS
+
+        html = client.get("/").data.decode()
+
+        assert html.count('class="info-tip"') == len(self.HINT_KEYS)
+        for key in self.HINT_KEYS:
+            hint = str(wine_app.T[key])
+            assert f'aria-label="{hint}"' in html
+            assert f'<span class="info-tip-text" aria-hidden="true">{hint}</span>' in html
+        assert "data-row-hint" not in html
+        assert "data-row-hint" not in client.get("/static/style.css").data.decode()
+
+    def test_tooltip_escapes_the_scrolling_modal_body(self, client):
+        """The settings modal body scrolls and would clip an absolutely
+        positioned tooltip, so it is fixed and placed by script."""
+        css = client.get("/static/style.css").data.decode()
+        js = client.get("/static/theme.js").data.decode()
+
+        assert re.search(r"^\.info-tip-text \{[^}]*position: fixed", css, re.M)
+        assert "positionInfoTip(tip)" in js
+        assert "['mouseover', 'focusin']" in js
+
+
 class TestSearchField:
     def test_clear_button_stays_hidden_despite_icon_button_class(self, client):
         """The clear button also carries .icon-btn, whose display rule must not
