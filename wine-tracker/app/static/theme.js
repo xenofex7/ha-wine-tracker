@@ -129,9 +129,9 @@ function toggleChatEditWines(enabled) {
   localStorage.setItem('chatEditWines', enabled ? '1' : '0');
 }
 
-// ── Sommelier instructions (settings modal) ──────────────────────────────────
-function _chatInstructionsStatus(msg, kind) {
-  var el = document.getElementById('chatInstructionsStatus');
+// ── Sommelier context (settings modal) ───────────────────────────────────────
+function _chatContextStatus(msg, kind) {
+  var el = document.getElementById('chatContextStatus');
   el.textContent = msg;
   el.className = 'ai-status' + (kind ? ' ' + kind : '');
 }
@@ -140,7 +140,12 @@ function _chatContextApply(data) {
   var input = document.getElementById('chatInstructionsInput');
   input.value = data.instructions;
   input.maxLength = data.max_length;
-  document.getElementById('chatInstructionsResetBtn').disabled = !data.custom;
+  document.getElementById('chatWineFields').innerHTML = data.wine_field_options.map(function(option) {
+    var checked = data.wine_fields.indexOf(option.key) !== -1 ? ' checked' : '';
+    return '<label class="chat-wine-field"><input type="checkbox" value="' + option.key + '"' + checked + '> '
+      + escapeHtml(option.label) + '</label>';
+  }).join('');
+  document.getElementById('chatContextResetBtn').disabled = !data.custom;
   document.getElementById('chatContextPreview').textContent = data.system_prompt;
   document.getElementById('chatContextEditPreview').textContent = data.edit_mode_prompt;
 }
@@ -152,29 +157,33 @@ function chatContextLoad() {
     .then(function(data) { if (data.ok) _chatContextApply(data); });
 }
 
-function _chatInstructionsPost(instructions) {
-  _chatInstructionsStatus('…');
-  fetch(_apiBase() + '/api/chat/instructions', {
+function _chatContextPost(payload) {
+  _chatContextStatus('…');
+  fetch(_apiBase() + '/api/chat/context', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
-    body: JSON.stringify({ instructions: instructions })
+    body: JSON.stringify(payload)
   })
     .then(function(r) { return r.json(); })
     .then(function(data) {
-      if (!data.ok) { _chatInstructionsStatus(T.ai_save_failed, 'error'); return; }
+      if (!data.ok) { _chatContextStatus(T.ai_save_failed, 'error'); return; }
       _chatContextApply(data);
-      _chatInstructionsStatus(T.ai_saved, 'ok');
+      _chatContextStatus(T.ai_saved, 'ok');
     })
-    .catch(function() { _chatInstructionsStatus(T.ai_save_failed, 'error'); });
+    .catch(function() { _chatContextStatus(T.ai_save_failed, 'error'); });
 }
 
-function chatInstructionsSave() {
-  _chatInstructionsPost(document.getElementById('chatInstructionsInput').value);
+function chatContextSave() {
+  var checked = document.querySelectorAll('#chatWineFields input:checked');
+  _chatContextPost({
+    instructions: document.getElementById('chatInstructionsInput').value,
+    wine_fields: Array.prototype.map.call(checked, function(box) { return box.value; })
+  });
 }
 
-function chatInstructionsReset() {
+function chatContextReset() {
   appConfirm(T.settings_chat_reset_confirm, { okLabel: T.btn_reset_default }).then(function(ok) {
-    if (ok) _chatInstructionsPost('');
+    if (ok) _chatContextPost({ instructions: null, wine_fields: null });
   });
 }
 

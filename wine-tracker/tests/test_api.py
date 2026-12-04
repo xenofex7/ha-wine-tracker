@@ -1223,13 +1223,15 @@ class TestWineChat:
         assert "markdown link" in system_prompt.lower() or "[Wine" in system_prompt
 
 
-# ── Sommelier instructions and disclosed context ────────────────────────────
+# ── Sommelier context: instructions, wine fields, disclosure ────────────────
 
-class TestChatInstructions:
+class TestChatContext:
     CHAT_OPTS = TestWineChat.CHAT_OPTS
 
-    def _save(self, client, instructions):
-        return client.post("/api/chat/instructions", json={"instructions": instructions}, headers=AJAX)
+    def _save(self, client, instructions, wine_fields=None):
+        return client.post(
+            "/api/chat/context", json={"instructions": instructions, "wine_fields": wine_fields}, headers=AJAX,
+        )
 
     def _sent_system_prompt(self, client, mock_chat):
         mock_chat.return_value = "ok"
@@ -1308,6 +1310,57 @@ class TestChatInstructions:
         resp = self._save(client, ["not", "text"])
 
         assert resp.status_code == 400
+
+    def test_all_wine_fields_are_sent_by_default(self, client, sample_wine):
+        import app as wine_app
+
+        data = client.get("/api/chat/context").get_json()
+
+        assert data["wine_fields"] == list(wine_app.CHAT_WINE_FIELDS)
+        assert [o["key"] for o in data["wine_field_options"]] == list(wine_app.CHAT_WINE_FIELDS)
+        assert all(o["label"] for o in data["wine_field_options"])
+        assert "Excellent test wine" in data["system_prompt"]
+        assert "Keller A" in data["system_prompt"]
+
+    @patch("app._call_chat")
+    @patch("app.load_options")
+    def test_deselected_wine_fields_are_not_sent(self, mock_opts, mock_chat, client, sample_wine):
+        mock_opts.return_value = self.CHAT_OPTS
+
+        saved = self._save(client, "", ["vintage", "type", "quantity"]).get_json()
+        prompt = self._sent_system_prompt(client, mock_chat)
+
+        assert saved["wine_fields"] == ["vintage", "type", "quantity"]
+        assert saved["custom"] is True
+        assert prompt == saved["system_prompt"]
+        assert "Château Test" in prompt
+        assert "2020" in prompt
+        for hidden in ("Excellent test wine", "Keller A", "Bordeaux", "Merlot", "/5", "2023-2030"):
+            assert hidden not in prompt
+
+    def test_empty_wine_field_selection_sends_only_name_and_id(self, client, sample_wine):
+        data = self._save(client, "", []).get_json()
+
+        cellar_line = next(line for line in data["system_prompt"].splitlines() if line.startswith("- [ID:"))
+        assert data["wine_fields"] == []
+        assert cellar_line == f"- [ID:{sample_wine['wine']['id']}] Château Test"
+
+    def test_unknown_wine_field_is_rejected_and_nothing_is_stored(self, client):
+        resp = self._save(client, "Short answers only.", ["notes", "price"])
+
+        assert resp.status_code == 400
+        assert resp.get_json()["error"] == "invalid_wine_fields"
+        assert client.get("/api/chat/context").get_json()["custom"] is False
+
+    def test_reset_restores_instructions_and_wine_fields(self, client):
+        import app as wine_app
+
+        self._save(client, "Short answers only.", ["notes"])
+        data = self._save(client, None, None).get_json()
+
+        assert data["custom"] is False
+        assert data["instructions"] == wine_app.DEFAULT_CHAT_INSTRUCTIONS
+        assert data["wine_fields"] == list(wine_app.CHAT_WINE_FIELDS)
 
     def test_readonly_user_cannot_change_instructions(self, auth_client):
         client = auth_client({"viewer": ("pass", "readonly"), "boss": ("pass", "admin")})

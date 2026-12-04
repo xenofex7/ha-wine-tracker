@@ -72,6 +72,7 @@ with its own logins.
   and delete wines from the conversation, with persistent chat history
 - Transparent AI context: Settings > Sommelier shows the full text sent to
   the AI provider and lets you edit the instructions that shape the answers
+  and choose which wine details are included
 - Maturity graph as an AI-generated bell curve (Youth, Maturity, Peak, Decline)
 - Taste profile and food pairings as body/tannin/acidity/sweetness bars with
   matching dishes

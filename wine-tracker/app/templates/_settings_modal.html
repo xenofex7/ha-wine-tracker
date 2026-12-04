@@ -168,6 +168,15 @@
         </div>
         <div class="settings-row settings-row--top">
           <div class="settings-row-label">
+            {{ t.settings_chat_wine_fields }}
+            <div class="data-row-hint">{{ t.settings_chat_wine_fields_hint }}</div>
+          </div>
+          <div class="settings-row-control">
+            <div class="chat-wine-fields" id="chatWineFields" role="group" aria-label="{{ t.settings_chat_wine_fields }}"></div>
+          </div>
+        </div>
+        <div class="settings-row settings-row--top">
+          <div class="settings-row-label">
             {{ t.settings_chat_context }}
             <div class="data-row-hint">{{ t.settings_chat_context_hint }}</div>
           </div>
@@ -183,10 +192,10 @@
           <div class="settings-row-label"></div>
           <div class="settings-row-control">
             <div class="ai-actions">
-              <button type="button" class="btn-submit ai-action-btn" onclick="chatInstructionsSave()">{{ t.btn_save_settings }}</button>
-              <button type="button" class="btn-cancel ai-action-btn" id="chatInstructionsResetBtn" onclick="chatInstructionsReset()">{{ t.btn_reset_default }}</button>
+              <button type="button" class="btn-submit ai-action-btn" onclick="chatContextSave()">{{ t.btn_save_settings }}</button>
+              <button type="button" class="btn-cancel ai-action-btn" id="chatContextResetBtn" onclick="chatContextReset()">{{ t.btn_reset_default }}</button>
             </div>
-            <div id="chatInstructionsStatus" class="ai-status" role="status" aria-live="polite"></div>
+            <div id="chatContextStatus" class="ai-status" role="status" aria-live="polite"></div>
           </div>
         </div>
         {% endif %}

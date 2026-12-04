@@ -1821,8 +1821,16 @@ def _call_chat(provider, messages, system_prompt, opts, image_b64=None, media_ty
                     image_b64=image_b64, media_type=media_type)
 
 
-def _build_wine_cellar_context():
-    """Fetch all in-stock wines and format as structured text for the AI system prompt."""
+CHAT_WINE_FIELDS = (
+    "vintage", "type", "region", "grape", "quantity", "rating", "location", "drink_window", "notes",
+)
+
+
+def _build_wine_cellar_context(fields=CHAT_WINE_FIELDS):
+    """Format all in-stock wines as text for the AI system prompt.
+
+    Name and ID are always included; `fields` selects the other details.
+    """
 
     labels = WINE_LABELS.get(LANG, WINE_LABELS['en'])
     db = get_db()
@@ -1834,27 +1842,21 @@ def _build_wine_cellar_context():
     lines = []
     for w in wines:
         w = dict(w)
-        parts = [f"- [ID:{w['id']}] {w['name']}"]
-        if w.get("year"):
-            parts.append(f"{labels['vintage']} {w['year']}")
-        if w.get("type"):
-            parts.append(f"{labels['type']}: {w['type']}")
-        if w.get("region"):
-            parts.append(f"{labels['region']}: {w['region']}")
-        if w.get("grape"):
-            parts.append(f"{labels['grape']}: {w['grape']}")
-        if w.get("quantity"):
-            parts.append(f"{labels['quantity']}: {w['quantity']} {labels['bottles']}")
-        if w.get("rating"):
-            parts.append(f"{labels['rating']}: {w['rating']}/5")
-        if w.get("location"):
-            parts.append(f"{labels['location']}: {w['location']}")
-        if w.get("drink_from") or w.get("drink_until"):
-            parts.append(
+        details = {
+            "vintage": w.get("year") and f"{labels['vintage']} {w['year']}",
+            "type": w.get("type") and f"{labels['type']}: {w['type']}",
+            "region": w.get("region") and f"{labels['region']}: {w['region']}",
+            "grape": w.get("grape") and f"{labels['grape']}: {w['grape']}",
+            "quantity": w.get("quantity") and f"{labels['quantity']}: {w['quantity']} {labels['bottles']}",
+            "rating": w.get("rating") and f"{labels['rating']}: {w['rating']}/5",
+            "location": w.get("location") and f"{labels['location']}: {w['location']}",
+            "drink_window": (w.get("drink_from") or w.get("drink_until")) and (
                 f"{labels['drink_window']}: {w.get('drink_from', '?')}-{w.get('drink_until', '?')}"
-            )
-        if w.get("notes"):
-            parts.append(f"{labels['notes']}: {w['notes']}")
+            ),
+            "notes": w.get("notes") and f"{labels['notes']}: {w['notes']}",
+        }
+        parts = [f"- [ID:{w['id']}] {w['name']}"]
+        parts += [details[f] for f in CHAT_WINE_FIELDS if f in fields and details[f]]
         lines.append(" | ".join(parts))
     return "\n".join(lines), len(wines)
 
@@ -3065,6 +3067,7 @@ def _process_chat_delete_wine(response_text, db):
 
 CHAT_INSTRUCTIONS_KEY = "chat_instructions"
 CHAT_INSTRUCTIONS_MAX_LENGTH = 4000
+CHAT_WINE_FIELDS_KEY = "chat_wine_fields"
 
 DEFAULT_CHAT_INSTRUCTIONS = (
     "You are an expert wine sommelier and personal wine advisor. "
@@ -3135,9 +3138,20 @@ def chat_instructions(db):
     return row["value"] if row else DEFAULT_CHAT_INSTRUCTIONS
 
 
+def chat_wine_fields(db):
+    """Return the wine details the user lets the sommelier see, all by default."""
+    row = db.execute(
+        "SELECT value FROM app_settings WHERE key = ?", (CHAT_WINE_FIELDS_KEY,)
+    ).fetchone()
+    if not row:
+        return list(CHAT_WINE_FIELDS)
+    stored = row["value"].split(",")
+    return [f for f in CHAT_WINE_FIELDS if f in stored]
+
+
 def build_chat_system_prompt(db):
     """Assemble what every chat request sends: instructions, language, cellar, link rules."""
-    cellar_text, wine_count = _build_wine_cellar_context()
+    cellar_text, wine_count = _build_wine_cellar_context(chat_wine_fields(db))
     lang_map = {
         "de": "German", "en": "English", "fr": "French", "it": "Italian",
         "es": "Spanish", "pt": "Portuguese", "nl": "Dutch",
@@ -3154,29 +3168,45 @@ def build_chat_system_prompt(db):
 
 def _chat_context_payload(db):
     instructions = chat_instructions(db)
+    wine_fields = chat_wine_fields(db)
+    labels = WINE_LABELS.get(LANG, WINE_LABELS["en"])
     return {
         "ok": True,
         "instructions": instructions,
-        "default_instructions": DEFAULT_CHAT_INSTRUCTIONS,
-        "custom": instructions != DEFAULT_CHAT_INSTRUCTIONS,
         "max_length": CHAT_INSTRUCTIONS_MAX_LENGTH,
+        "wine_fields": wine_fields,
+        "wine_field_options": [{"key": f, "label": labels[f]} for f in CHAT_WINE_FIELDS],
+        "custom": instructions != DEFAULT_CHAT_INSTRUCTIONS or len(wine_fields) < len(CHAT_WINE_FIELDS),
         "system_prompt": build_chat_system_prompt(db),
         "edit_mode_prompt": CHAT_EDIT_MODE_PROMPT,
     }
 
 
-@app.route("/api/chat/context")
+def _store_app_setting(db, key, value):
+    if value is None:
+        db.execute("DELETE FROM app_settings WHERE key = ?", (key,))
+    else:
+        db.execute(
+            "INSERT INTO app_settings (key, value) VALUES (?, ?) "
+            "ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+            (key, value),
+        )
+
+
+@app.route("/api/chat/context", methods=["GET", "POST"])
 def api_chat_context():
-    """Disclose everything the sommelier chat sends to the AI provider."""
+    """Disclose everything the sommelier chat sends to the AI provider.
+
+    POST replaces the editable parts: `instructions` (empty or null restores
+    the built-in text) and `wine_fields` (null restores all fields).
+    """
     denied = _ai_settings_forbidden()
     if denied:
         return denied
-    return jsonify(_chat_context_payload(get_db()))
+    db = get_db()
+    if request.method == "GET":
+        return jsonify(_chat_context_payload(db))
 
-
-@app.route("/api/chat/instructions", methods=["POST"])
-def api_chat_instructions_save():
-    """Store custom sommelier instructions; an empty value restores the built-in ones."""
     payload = request.get_json(silent=True)
     if not isinstance(payload, dict):
         return jsonify(ok=False, error="json_body_required"), 400
@@ -3186,15 +3216,16 @@ def api_chat_instructions_save():
     instructions = (instructions or "").strip()
     if len(instructions) > CHAT_INSTRUCTIONS_MAX_LENGTH:
         return jsonify(ok=False, error="too_long"), 400
-    db = get_db()
-    if instructions and instructions != DEFAULT_CHAT_INSTRUCTIONS:
-        db.execute(
-            "INSERT INTO app_settings (key, value) VALUES (?, ?) "
-            "ON CONFLICT(key) DO UPDATE SET value=excluded.value",
-            (CHAT_INSTRUCTIONS_KEY, instructions),
-        )
-    else:
-        db.execute("DELETE FROM app_settings WHERE key = ?", (CHAT_INSTRUCTIONS_KEY,))
+    wine_fields = payload.get("wine_fields")
+    if wine_fields is not None and not (
+        isinstance(wine_fields, list) and all(f in CHAT_WINE_FIELDS for f in wine_fields)
+    ):
+        return jsonify(ok=False, error="invalid_wine_fields"), 400
+
+    keeps_default_instructions = not instructions or instructions == DEFAULT_CHAT_INSTRUCTIONS
+    _store_app_setting(db, CHAT_INSTRUCTIONS_KEY, None if keeps_default_instructions else instructions)
+    keeps_all_fields = wine_fields is None or set(wine_fields) == set(CHAT_WINE_FIELDS)
+    _store_app_setting(db, CHAT_WINE_FIELDS_KEY, None if keeps_all_fields else ",".join(wine_fields))
     db.commit()
     return jsonify(_chat_context_payload(db))
 
