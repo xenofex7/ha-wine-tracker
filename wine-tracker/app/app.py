@@ -755,6 +755,8 @@ def init_db():
         chat_cols = {row[1] for row in db.execute("PRAGMA table_info(chat_messages)")}
         if "image_path" not in chat_cols:
             db.execute("ALTER TABLE chat_messages ADD COLUMN image_path TEXT")
+        if "wine_action" not in chat_cols:
+            db.execute("ALTER TABLE chat_messages ADD COLUMN wine_action TEXT")
 
         # ── filter_presets table ──────────────────────────────────────────
         db.execute("""
@@ -2499,12 +2501,14 @@ def api_chat_session_detail(session_id):
         if not sess:
             return jsonify(ok=False, error="not_found"), 404
         messages = db.execute(
-            "SELECT id, role, content, timestamp, image_path FROM chat_messages WHERE session_id = ? ORDER BY id",
+            "SELECT id, role, content, timestamp, image_path, wine_action "
+            "FROM chat_messages WHERE session_id = ? ORDER BY id",
             (session_id,),
         ).fetchall()
         msg_list = []
         for m in messages:
             d = dict(m)
+            d["wine_action"] = d["wine_action"] and json.loads(d["wine_action"])
             # image_path is relative (e.g. "chat/1/abc.jpg"),
             # frontend builds full URL with INGRESS prefix
             msg_list.append(d)
@@ -2947,11 +2951,17 @@ def _chat_wine_updates(data):
     return updates
 
 
-def _chat_wine_details(fields):
-    return [
-        {"label": T[label].rstrip(" *"), "value": "-" if fields[key] in (None, "") else str(fields[key])}
-        for key, label in CHAT_DETAIL_LABELS.items() if key in fields
-    ]
+def _chat_wine_details(fields, before=None):
+    """List fields for the confirmation card, as "old → new" when `before` holds the current wine."""
+    details = []
+    for key, label in CHAT_DETAIL_LABELS.items():
+        if key not in fields:
+            continue
+        value = "-" if fields[key] in (None, "") else f"{fields[key]:g}" if key == "price" else str(fields[key])
+        if before and key != "notes" and before[key] not in (None, "", fields[key]):
+            value = f"{before[key]} → {value}"
+        details.append({"label": T[label].rstrip(" *"), "value": value})
+    return details
 
 
 def _chat_action_proposal(kind, data, db):
@@ -2966,7 +2976,7 @@ def _chat_action_proposal(kind, data, db):
         return None
     return {
         "action": kind, "data": data, "name": wine["name"], "year": wine["year"],
-        "details": _chat_wine_details(shown),
+        "details": _chat_wine_details(shown, before=wine if kind == "edit" else None),
     }
 
 
@@ -3418,12 +3428,17 @@ def api_chat():
                 if proposal_failed:
                     app.logger.warning("Chat %s_WINE block could not be used", kind.upper())
 
+        message_id = None
         if save:
-            # Save assistant response to DB
-            db.execute(
-                "INSERT INTO chat_messages (session_id, role, content, timestamp) VALUES (?, ?, ?, ?)",
-                (session_id, "assistant", response_text, datetime.now().isoformat()),
-            )
+            stored_action = None
+            if proposal:
+                stored_action = json.dumps({"state": "pending", "proposal": proposal})
+            elif proposal_failed:
+                stored_action = json.dumps({"state": "failed"})
+            message_id = db.execute(
+                "INSERT INTO chat_messages (session_id, role, content, timestamp, wine_action) VALUES (?, ?, ?, ?, ?)",
+                (session_id, "assistant", response_text, datetime.now().isoformat(), stored_action),
+            ).lastrowid
             # Update session timestamp
             db.execute(
                 "UPDATE chat_sessions SET updated = ? WHERE id = ?",
@@ -3434,6 +3449,8 @@ def api_chat():
         result = {"ok": True, "response": response_text}
         if save and session_id:
             result["session_id"] = session_id
+        if message_id:
+            result["message_id"] = message_id
         if proposal:
             result["wine_proposal"] = proposal
         if proposal_failed:
@@ -3448,24 +3465,48 @@ def api_chat():
 
 @app.route("/api/chat/action", methods=["POST"])
 def api_chat_action():
-    """Run a wine action the user confirmed in the chat."""
+    """Run or dismiss a wine action the AI proposed in the chat.
+
+    With `message_id` the proposal stored with that message is used and its
+    outcome is kept there, so the card survives a reload and runs only once.
+    """
     payload = request.get_json(silent=True)
-    if not isinstance(payload, dict) or not isinstance(payload.get("data"), dict):
+    if not isinstance(payload, dict):
         return jsonify(ok=False, error="json_body_required"), 400
     db = get_db()
-    data = payload["data"]
-    action = payload.get("action")
-    if action == "add":
-        result = _chat_add_wine(data, _chat_session_images(db, payload.get("session_id")), db)
-    elif action == "edit":
-        result = _chat_edit_wine(data, db)
-    elif action == "delete":
-        result = _chat_delete_wine(data, db)
-    else:
-        return jsonify(ok=False, error="invalid_action"), 400
-    if not result:
+    action, data = payload.get("action"), payload.get("data")
+    session_id, message_id = payload.get("session_id"), payload.get("message_id")
+    if message_id is not None:
+        row = db.execute(
+            "SELECT session_id, wine_action FROM chat_messages WHERE id = ?", (message_id,)
+        ).fetchone()
+        stored = json.loads(row["wine_action"]) if row and row["wine_action"] else {}
+        if stored.get("state") != "pending":
+            return jsonify(ok=False, error="not_pending"), 409
+        session_id = row["session_id"]
+        if action != "dismiss":
+            action, data = stored["proposal"]["action"], stored["proposal"]["data"]
+
+    outcome = {"state": "dismissed"}
+    if action != "dismiss":
+        if not isinstance(data, dict):
+            return jsonify(ok=False, error="json_body_required"), 400
+        if action == "add":
+            result = _chat_add_wine(data, _chat_session_images(db, session_id), db)
+        elif action == "edit":
+            result = _chat_edit_wine(data, db)
+        elif action == "delete":
+            result = _chat_delete_wine(data, db)
+        else:
+            return jsonify(ok=False, error="invalid_action"), 400
+        outcome = {"state": "done", "result": result} if result else {"state": "failed"}
+
+    if message_id is not None:
+        db.execute("UPDATE chat_messages SET wine_action = ? WHERE id = ?", (json.dumps(outcome), message_id))
+        db.commit()
+    if outcome["state"] == "failed":
         return jsonify(ok=False, error="action_failed"), 400
-    return jsonify(ok=True, wine_action=result)
+    return jsonify(ok=True, wine_action=outcome.get("result"))
 
 
 # ── API for Home Assistant sensors ───────────────────────────────────────────

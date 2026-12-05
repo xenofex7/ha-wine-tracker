@@ -217,9 +217,10 @@ function loadChatSession(sessionId) {
           _chatHistory.push({role: msg.role, content: msg.content});
           if (msg.image_path && msg.role === 'user') {
             appendChatMessage(msg.role, '<img class="chat-msg-thumb" src="' + INGRESS + '/uploads/' + encodeURI(msg.image_path) + '" alt="">\n' + escapeHtml(msg.content), true);
-          } else {
+          } else if (msg.content) {
             appendChatMessage(msg.role, msg.content);
           }
+          if (msg.wine_action) appendStoredChatWineAction(msg);
         });
       }
       onChatSessionChanged();
@@ -334,7 +335,27 @@ function chatProposalFailedHtml() {
     + escapeHtml(T.chat_proposal_failed) + '</div>';
 }
 
-function appendChatWineProposal(p) {
+function chatProposalDismissedHtml() {
+  return '<div class="chat-wine-dismissed">' + escapeHtml(T.chat_proposal_dismissed) + '</div>';
+}
+
+function appendStoredChatWineAction(msg) {
+  var stored = msg.wine_action;
+  if (stored.state === 'pending') appendChatWineProposal(stored.proposal, msg.id);
+  else if (stored.state === 'done') appendChatCard(chatWineActionHtml(stored.result));
+  else if (stored.state === 'dismissed') appendChatCard(chatProposalDismissedHtml());
+  else appendChatCard(chatProposalFailedHtml());
+}
+
+function postChatWineAction(payload) {
+  return fetch(INGRESS + '/api/chat/action', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify(payload)
+  }).then(function(r) { return r.json(); });
+}
+
+function appendChatWineProposal(p, messageId) {
   var html = '<div class="chat-wine-proposal">'
     + '<div class="chat-wine-proposal-title"><i class="lucide ' + CHAT_PROPOSAL_ICONS[p.action] + '"></i> '
     + escapeHtml(T['chat_propose_' + p.action]) + ' <strong>' + chatWineLabel(p) + '</strong></div>'
@@ -348,23 +369,24 @@ function appendChatWineProposal(p) {
     + '<button type="button" class="btn-cancel ai-action-btn" data-proposal="dismiss">'
     + escapeHtml(T.chat_proposal_dismiss) + '</button>'
     + '</div></div>';
-  appendChatCard(html).firstChild.proposal = p;
+  var card = appendChatCard(html).firstChild;
+  card.proposal = p;
+  card.messageId = messageId;
 }
 
 function resolveChatWineProposal(button) {
   var card = button.closest('.chat-wine-proposal');
   if (button.dataset.proposal === 'dismiss') {
-    card.outerHTML = '<div class="chat-wine-dismissed">' + escapeHtml(T.chat_proposal_dismissed) + '</div>';
+    if (card.messageId) postChatWineAction({action: 'dismiss', message_id: card.messageId});
+    card.outerHTML = chatProposalDismissedHtml();
     return;
   }
   var buttons = card.querySelectorAll('button');
   buttons.forEach(function(b) { b.disabled = true; });
-  fetch(INGRESS + '/api/chat/action', {
-    method: 'POST',
-    headers: {'Content-Type': 'application/json'},
-    body: JSON.stringify({action: card.proposal.action, data: card.proposal.data, session_id: _chatSessionId})
+  postChatWineAction({
+    action: card.proposal.action, data: card.proposal.data,
+    session_id: _chatSessionId, message_id: card.messageId
   })
-    .then(function(r) { return r.json(); })
     .then(function(data) {
       card.outerHTML = data.ok ? chatWineActionHtml(data.wine_action) : chatProposalFailedHtml();
       if (data.ok) loadSommelierWines();
@@ -426,12 +448,12 @@ function sendChatMessage() {
   .then(function(data) {
     removeChatLoading();
     if (data.ok) {
-      appendChatMessage('assistant', data.response);
+      if (data.response) appendChatMessage('assistant', data.response);
       _chatHistory.push({role: 'user', content: text}, {role: 'assistant', content: data.response});
       if (data.session_id && chatRecOn) {
         _chatSessionId = data.session_id;
       }
-      if (data.wine_proposal) appendChatWineProposal(data.wine_proposal);
+      if (data.wine_proposal) appendChatWineProposal(data.wine_proposal, data.message_id);
       if (data.wine_proposal_error) appendChatCard(chatProposalFailedHtml());
       loadChatSessionList();
     } else {

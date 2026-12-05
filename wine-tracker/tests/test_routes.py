@@ -983,6 +983,19 @@ class TestChatPage:
         clear = chat_js[chat_js.find("function clearChatMessages()"):]
         assert "_chatHistory = [];" in clear[:clear.find("\n}")]
 
+    def test_reopened_chat_restores_its_change_cards(self, client):
+        chat_js = client.get("/static/chat.js").data.decode()
+        load = chat_js[chat_js.find("function loadChatSession("):]
+        load = load[:load.find("\n}")]
+        stored = chat_js[chat_js.find("function appendStoredChatWineAction("):]
+        stored = stored[:stored.find("\n}")]
+
+        assert "if (msg.wine_action) appendStoredChatWineAction(msg);" in load
+        assert "appendChatWineProposal(stored.proposal, msg.id)" in stored
+        assert "chatWineActionHtml(stored.result)" in stored
+        assert "chatProposalDismissedHtml()" in stored
+        assert "chatProposalFailedHtml()" in stored
+
     def test_wine_changes_wait_for_the_confirm_button(self, client):
         """The chat only renders a proposal; the action endpoint is reached
         from the confirm button alone."""
@@ -992,11 +1005,16 @@ class TestChatPage:
         resolve = chat_js[chat_js.find("function resolveChatWineProposal("):]
         resolve = resolve[:resolve.find("\n}")]
 
-        assert "appendChatWineProposal(data.wine_proposal)" in send
+        post = chat_js[chat_js.find("function postChatWineAction("):]
+        post = post[:post.find("\n}")]
+
+        assert "appendChatWineProposal(data.wine_proposal, data.message_id)" in send
         assert "data.wine_proposal_error" in send
-        assert "/api/chat/action" not in send
+        assert "postChatWineAction(" not in send
         assert chat_js.count("/api/chat/action") == 1
-        assert "/api/chat/action" in resolve
+        assert "/api/chat/action" in post
+        assert chat_js.count("postChatWineAction(") == 3
+        assert resolve.count("postChatWineAction(") == 2
         assert 'data-proposal="confirm"' in chat_js
         assert "resolveChatWineProposal(proposalButton)" in chat_js
 
