@@ -362,6 +362,37 @@
 </div>
 
 
+<!-- ═══════ MISSING DETAILS ═══════ -->
+{% if missing_details %}
+<div class="stat-grid">
+  <div class="stat-card">
+    <h2><i class="lucide lucide-pencil"></i> {{ t.stat_missing_details }}</h2>
+    <div class="stat-body">
+      {% for label, wines in missing_details %}
+      <details class="missing-item">
+        <summary>
+          <span class="missing-label">{{ t[label] }}</span>
+          <span class="missing-count">{{ wines|length }}</span>
+          <i class="lucide lucide-chevron-down"></i>
+        </summary>
+        <div class="wine-list">
+          {% for w in wines %}
+          <a href="#" onclick="openWineById({{ w['id'] }}); return false;" class="wine-list-item wine-list-link">
+            {% if w['type'] %}<span class="type-corner type-{{ w['type']|lower|replace('é','e')|replace('ö','oe') }}"></span>{% endif %}
+            <div class="wine-info">
+              <div class="wine-name">{{ w['name'] }}</div>
+              {% if w['year'] %}<div class="wine-detail">{{ w['year'] }}</div>{% endif %}
+            </div>
+          </a>
+          {% endfor %}
+        </div>
+      </details>
+      {% endfor %}
+    </div>
+  </div>
+</div>
+{% endif %}
+
 <!-- ═══════ RECENT ═══════ -->
 {% if recent %}
 <div class="stat-grid">

@@ -862,6 +862,29 @@ class TestStatsPage:
         client.post(f"/edit/{json.loads(resp.data)['wine']['id']}", data={"name": "Cellar", "quantity": "10"}, headers=AJAX)
         assert 'class="stat-kpis"' not in client.get("/stats").data.decode()
 
+    def test_stats_missing_details_lists_wines_in_stock(self, client, sample_wine):
+        year = datetime.now().year
+        client.post("/add", data={
+            "name": "No price", "quantity": "1", "rating": "4", "drink_until": str(year + 3),
+        }, headers=AJAX)
+        client.post("/add", data={"name": "Bare", "quantity": "2", "price": "12"}, headers=AJAX)
+        client.post("/add", data={"name": "Empty", "quantity": "0"}, headers=AJAX)
+        card = _stat_card(client.get("/stats").data.decode(), "Weine mit fehlenden Angaben")
+
+        groups = {}
+        for group in card.split("<details")[1:]:
+            label, count = re.search(
+                r'missing-label">([^<]+)</span>\s*<span class="missing-count">(\d+)<', group).groups()
+            groups[label] = (int(count), re.findall(r'wine-name">([^<]+)<', group))
+        assert groups == {
+            "Ohne Preis": (1, ["No price"]),
+            "Ohne Trinkfenster": (1, ["Bare"]),
+            "Ohne Bewertung": (1, ["Bare"]),
+        }
+
+    def test_stats_missing_details_hidden_when_everything_is_filled_in(self, client, sample_wine):
+        assert 'class="missing-item"' not in client.get("/stats").data.decode()
+
     def test_stats_chart_taps_do_not_block_scrolling(self, client, sample_wine):
         html = client.get("/stats").data.decode()
         assert "passive: false" not in html

@@ -1436,7 +1436,7 @@ def stats_page():
 
     # Drinking status of the bottles in stock
     stock_wines = [dict(r) for r in db.execute(
-        "SELECT id, name, year, type, quantity, drink_from, drink_until FROM wines "
+        "SELECT id, name, year, type, quantity, drink_from, drink_until, price, rating FROM wines "
         "WHERE quantity > 0 ORDER BY name"
     ).fetchall()]
     status_bottles = dict.fromkeys(DRINK_STATUSES, 0)
@@ -1451,6 +1451,12 @@ def stats_page():
         (w for w in stock_wines if w["status"] in ("past", "last", "in")),
         key=lambda w: int(w["drink_until"]),
     )[:5]
+
+    missing_details = [(label, wines) for label, wines in (
+        ("stat_missing_price", [w for w in stock_wines if not w["price"]]),
+        ("stat_no_drink_window", [w for w in stock_wines if not w["status"]]),
+        ("stat_missing_rating", [w for w in stock_wines if not w["rating"]]),
+    ) if wines]
 
     # Drink window chart - bottles per year from now on, stacked by type
     dw_wines = [w for w in stock_wines if w["status"] != "past" and _chat_int(w["drink_until"])]
@@ -1582,6 +1588,7 @@ def stats_page():
         status_bottles=status_bottles,
         wines_by_status=wines_by_status,
         open_first=open_first,
+        missing_details=missing_details,
         dw_chart=dw_chart,
         dw_type_order=dw_type_order,
         dw_wine_names=dw_wine_names,
