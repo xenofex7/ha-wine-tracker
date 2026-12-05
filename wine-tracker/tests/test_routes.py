@@ -1827,6 +1827,23 @@ class TestSearchField:
         assert hide.group(1).count(".") > 1 or hide.start() > icon_btn.start()
         assert 'class="search-clear icon-btn"' in client.get("/").data.decode()
 
+    def test_icon_is_inset_by_a_margin(self, client):
+        """Icons are a masked 1em box, so padding would shrink the mask area
+        to nothing and leave the glyph glued to the field's edge."""
+        css = client.get("/static/style.css").data.decode()
+        icon = re.search(r"^\.search-icon \{([^}]*)\}", css, re.M).group(1)
+
+        assert "margin-left: .75rem" in icon
+        assert "padding" not in icon
+
+    def test_focus_ring_follows_the_rounded_field(self, client):
+        """The borderless inner input must not draw its own square ring over
+        the icon; the ring belongs to the rounded wrapper."""
+        css = client.get("/static/style.css").data.decode()
+
+        assert re.search(r"^\.search-wrap:has\(input:focus-visible\) \{ box-shadow: 0 0 0 2px [^}]*var\(--accent\)", css, re.M)
+        assert re.search(r"^\.search-wrap input:focus-visible \{ box-shadow: none; \}", css, re.M)
+
 
 class TestVendoredLibraries:
     """The UI works without internet access: no script or style comes from a CDN."""
