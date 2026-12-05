@@ -8,6 +8,7 @@ import os
 import sys
 from unittest.mock import patch, MagicMock
 
+import pytest
 import requests
 
 APP_DIR = os.path.join(os.path.dirname(__file__), "..", "app")
@@ -1859,49 +1860,78 @@ class TestChatRecordingToggle:
 # ── Chat Wine Editing ────────────────────────────────────────────────────────
 
 class TestChatWineEditing:
-    """Tests for adding wines to the cellar via chat."""
+    """The AI proposes wine changes; they only run once the user confirms them."""
 
     CHAT_OPTS = TestWineChat.CHAT_OPTS
 
-    @patch("app._call_chat")
-    @patch("app.load_options")
-    def test_chat_add_wine_creates_wine(self, mock_opts, mock_chat, client):
-        """When AI responds with [ADD_WINE] block, wine should be created in DB."""
+    def _propose(self, client, mock_opts, mock_chat, reply, **extra):
         mock_opts.return_value = self.CHAT_OPTS
-        mock_chat.return_value = (
-            'Ich habe den Wein für dich erfasst!\n\n'
-            '[ADD_WINE]\n'
-            '{"name": "Chateau Test", "year": 2020, "wine_type": "Rotwein", '
-            '"region": "Bordeaux, France", "grape": "Merlot", "quantity": 1, '
-            '"rating": 4, "notes": "Elegant and smooth", "price": 25.50, '
-            '"drink_from": 2022, "drink_until": 2030, "location": "Keller A", '
-            '"image_index": null}\n'
-            '[/ADD_WINE]'
-        )
-
+        mock_chat.return_value = reply
         resp = client.post(
             "/api/chat",
-            data=json.dumps({"message": "Erfasse den Wein", "edit_wines": True}),
+            data=json.dumps({"message": "Do it", "edit_wines": True, **extra}),
             content_type="application/json",
         )
-        data = json.loads(resp.data)
         assert resp.status_code == 200
-        assert data["ok"] is True
-        assert data.get("wine_action") is not None
-        assert data["wine_action"]["name"] == "Chateau Test"
-        assert data["wine_action"]["year"] == 2020
-        assert data["wine_action"]["type"] == "Rotwein"
-        # ADD_WINE block should be stripped from response text
-        assert "[ADD_WINE]" not in data["response"]
+        return json.loads(resp.data)
+
+    def _confirm(self, client, proposal, session_id=None):
+        return client.post(
+            "/api/chat/action",
+            data=json.dumps({"action": proposal["action"], "data": proposal["data"], "session_id": session_id}),
+            content_type="application/json",
+        )
+
+    def _wine_names(self, client):
+        return [w["name"] for w in client.get("/api/chat/wines").get_json()["wines"]]
 
     @patch("app._call_chat")
     @patch("app.load_options")
-    def test_chat_add_wine_disabled_by_default(self, mock_opts, mock_chat, client):
-        """When edit_wines is not set, ADD_WINE blocks should be ignored."""
+    def test_add_block_becomes_a_proposal_and_saves_nothing(self, mock_opts, mock_chat, client):
+        data = self._propose(client, mock_opts, mock_chat, (
+            'Ich schlage vor, diesen Wein zu erfassen.\n\n'
+            '[ADD_WINE]\n'
+            '{"name": "Chateau Test", "year": 2020, "wine_type": "Rotwein", '
+            '"region": "Bordeaux, France", "grape": "Merlot", "quantity": 2, '
+            '"rating": null, "notes": null, "price": 25.50, "image_index": null}\n'
+            '[/ADD_WINE]'
+        ))
+
+        proposal = data["wine_proposal"]
+        assert proposal["action"] == "add"
+        assert proposal["name"] == "Chateau Test"
+        assert proposal["year"] == 2020
+        assert {"label": "Rebsorte", "value": "Merlot"} in proposal["details"]
+        assert {"label": "Anzahl Flaschen", "value": "2"} in proposal["details"]
+        assert "Bewertung" not in [d["label"] for d in proposal["details"]]
+        assert data["response"] == "Ich schlage vor, diesen Wein zu erfassen."
+        assert "wine_action" not in data
+        assert self._wine_names(client) == []
+
+    @patch("app._call_chat")
+    @patch("app.load_options")
+    def test_confirmed_add_creates_the_wine(self, mock_opts, mock_chat, client):
+        data = self._propose(client, mock_opts, mock_chat, (
+            'OK\n[ADD_WINE]\n'
+            '{"name": "Timeline Wine", "year": 2021, "wine_type": "Weisswein", "quantity": 3}\n'
+            '[/ADD_WINE]'
+        ))
+
+        result = self._confirm(client, data["wine_proposal"]).get_json()
+
+        assert result["ok"] is True
+        assert result["wine_action"]["action"] == "added"
+        assert result["wine_action"]["type"] == "Weisswein"
+        wine = client.get(f"/api/wine/{result['wine_action']['id']}").get_json()["wine"]
+        assert (wine["name"], wine["year"], wine["quantity"]) == ("Timeline Wine", 2021, 3)
+        entries = client.get("/api/timeline").get_json()["entries"]
+        assert len([e for e in entries if e["action"] == "added" and e.get("wine_name") == "Timeline Wine"]) == 1
+
+    @patch("app._call_chat")
+    @patch("app.load_options")
+    def test_blocks_are_ignored_while_editing_is_off(self, mock_opts, mock_chat, client):
         mock_opts.return_value = self.CHAT_OPTS
-        mock_chat.return_value = (
-            'OK\n[ADD_WINE]\n{"name": "Test"}\n[/ADD_WINE]'
-        )
+        mock_chat.return_value = 'OK\n[ADD_WINE]\n{"name": "Test"}\n[/ADD_WINE]'
 
         resp = client.post(
             "/api/chat",
@@ -1909,22 +1939,19 @@ class TestChatWineEditing:
             content_type="application/json",
         )
         data = json.loads(resp.data)
+
         assert data["ok"] is True
-        assert data.get("wine_action") is None
-        # Block is NOT stripped when edit_wines is off
+        assert "wine_proposal" not in data
+        assert "wine_proposal_error" not in data
         assert "[ADD_WINE]" in data["response"]
 
     @patch("app._call_chat")
     @patch("app.load_options")
-    def test_chat_add_wine_with_image(self, mock_opts, mock_chat, client):
-        """Wine added via chat should copy chat image to wine uploads."""
-        mock_opts.return_value = self.CHAT_OPTS
-
+    def test_confirmed_add_copies_the_chat_photo(self, mock_opts, mock_chat, client, upload_dir):
         from io import BytesIO
-
-        # First message: upload an image
+        mock_opts.return_value = self.CHAT_OPTS
         mock_chat.return_value = "Looks like a nice Barolo!"
-        resp1 = client.post(
+        first = client.post(
             "/api/chat",
             data={
                 "message": "What wine is this?",
@@ -1933,259 +1960,212 @@ class TestChatWineEditing:
             },
             content_type="multipart/form-data",
         )
-        data1 = json.loads(resp1.data)
-        session_id = data1["session_id"]
+        session_id = json.loads(first.data)["session_id"]
 
-        # Second message: add the wine, referencing image 1
-        mock_chat.return_value = (
-            'Erfasst!\n[ADD_WINE]\n'
-            '{"name": "Barolo Test", "year": 2018, "wine_type": "Rotwein", '
-            '"region": "Piemont", "grape": "Nebbiolo", "quantity": 2, '
-            '"rating": 5, "notes": "", "price": 45, '
-            '"image_index": 1}\n[/ADD_WINE]'
-        )
-        resp2 = client.post(
-            "/api/chat",
-            data=json.dumps({
-                "message": "Erfasse den Wein mit dem Foto",
-                "session_id": session_id,
-                "edit_wines": True,
-            }),
-            content_type="application/json",
-        )
-        data2 = json.loads(resp2.data)
-        assert data2["ok"] is True
-        assert data2["wine_action"] is not None
-        assert data2["wine_action"]["name"] == "Barolo Test"
-
-    @patch("app._call_chat")
-    @patch("app.load_options")
-    def test_chat_add_wine_invalid_type_defaults(self, mock_opts, mock_chat, client):
-        """Invalid wine_type should default to 'Anderes'."""
-        mock_opts.return_value = self.CHAT_OPTS
-        mock_chat.return_value = (
+        data = self._propose(client, mock_opts, mock_chat, (
             'OK\n[ADD_WINE]\n'
-            '{"name": "Mystery Wine", "wine_type": "InvalidType", "quantity": 1}\n'
-            '[/ADD_WINE]'
-        )
+            '{"name": "Barolo Test", "year": 2018, "wine_type": "Rotwein", "image_index": 1}\n[/ADD_WINE]'
+        ), session_id=session_id)
+        result = self._confirm(client, data["wine_proposal"], session_id).get_json()
 
-        resp = client.post(
-            "/api/chat",
-            data=json.dumps({"message": "Add it", "edit_wines": True}),
-            content_type="application/json",
-        )
-        data = json.loads(resp.data)
-        assert data["wine_action"]["type"] == "Anderes"
+        wine = client.get(f"/api/wine/{result['wine_action']['id']}").get_json()["wine"]
+        assert wine["image"]
+        assert os.path.isfile(os.path.join(upload_dir, wine["image"]))
 
     @patch("app._call_chat")
     @patch("app.load_options")
-    def test_chat_add_wine_timeline_entry(self, mock_opts, mock_chat, client):
-        """Adding a wine via chat should create a timeline entry."""
+    def test_each_photo_is_listed_once_for_the_ai(self, mock_opts, mock_chat, client):
+        from io import BytesIO
         mock_opts.return_value = self.CHAT_OPTS
-        mock_chat.return_value = (
-            'Done!\n[ADD_WINE]\n'
-            '{"name": "Timeline Wine", "year": 2021, "wine_type": "Weisswein", "quantity": 3}\n'
-            '[/ADD_WINE]'
-        )
+        mock_chat.return_value = "Nice."
 
         client.post(
             "/api/chat",
-            data=json.dumps({"message": "Add it", "edit_wines": True}),
-            content_type="application/json",
+            data={
+                "message": "What wine is this?",
+                "image": (BytesIO(b'\xff\xd8\xff\xe0' + b'\x00' * 100), "label.jpg"),
+                "edit_wines": "true",
+            },
+            content_type="multipart/form-data",
         )
 
-        resp = client.get("/api/timeline")
-        data = json.loads(resp.data)
-        added_entries = [e for e in data["entries"] if e["action"] == "added" and e.get("wine_name") == "Timeline Wine"]
-        assert len(added_entries) == 1
+        system_prompt = mock_chat.call_args[0][2]
+        assert system_prompt.count("  Image ") == 1
 
     @patch("app._call_chat")
     @patch("app.load_options")
-    def test_chat_edit_wine(self, mock_opts, mock_chat, client, sample_wine):
-        """Editing a wine via chat should update the DB."""
-        mock_opts.return_value = self.CHAT_OPTS
-        wine_id = sample_wine["wine"]["id"]
+    def test_unknown_wine_type_falls_back_to_other(self, mock_opts, mock_chat, client):
+        data = self._propose(client, mock_opts, mock_chat, (
+            'OK\n[ADD_WINE]\n{"name": "Mystery Wine", "wine_type": "InvalidType"}\n[/ADD_WINE]'
+        ))
 
-        mock_chat.return_value = (
-            'Jahrgang aktualisiert!\n[EDIT_WINE]\n'
+        assert {"label": "Typ", "value": "Anderes"} in data["wine_proposal"]["details"]
+        result = self._confirm(client, data["wine_proposal"]).get_json()
+        assert result["wine_action"]["type"] == "Anderes"
+
+    @patch("app._call_chat")
+    @patch("app.load_options")
+    def test_edit_block_changes_nothing_until_confirmed(self, mock_opts, mock_chat, client, sample_wine):
+        wine_id = sample_wine["wine"]["id"]
+        data = self._propose(client, mock_opts, mock_chat, (
+            'Ich schlage diese Änderung vor.\n[EDIT_WINE]\n'
             '{"id": ' + str(wine_id) + ', "year": 2019, "rating": 5}\n'
             '[/EDIT_WINE]'
-        )
+        ))
 
-        resp = client.post(
-            "/api/chat",
-            data=json.dumps({"message": "Change year to 2019", "edit_wines": True}),
-            content_type="application/json",
-        )
-        data = json.loads(resp.data)
-        assert data["ok"] is True
-        assert data["wine_action"]["action"] == "edited"
+        proposal = data["wine_proposal"]
+        assert proposal["action"] == "edit"
+        assert proposal["name"] == "Château Test"
+        assert proposal["details"] == [
+            {"label": "Jahrgang", "value": "2019"},
+            {"label": "Bewertung", "value": "5"},
+        ]
         assert "[EDIT_WINE]" not in data["response"]
+        wine = client.get(f"/api/wine/{wine_id}").get_json()["wine"]
+        assert (wine["year"], wine["rating"]) == (2020, 4)
 
-        # Verify DB was updated
-        resp2 = client.get(f"/api/wine/{wine_id}")
-        wine = json.loads(resp2.data)["wine"]
-        assert wine["year"] == 2019
-        assert wine["rating"] == 5
+        result = self._confirm(client, proposal).get_json()
+
+        assert result["wine_action"]["action"] == "edited"
+        wine = client.get(f"/api/wine/{wine_id}").get_json()["wine"]
+        assert (wine["year"], wine["rating"]) == (2019, 5)
 
     @patch("app._call_chat")
     @patch("app.load_options")
-    def test_chat_edit_wine_quantity_creates_timeline(self, mock_opts, mock_chat, client, sample_wine):
-        """Editing quantity via chat should log consumed/restocked."""
-        mock_opts.return_value = self.CHAT_OPTS
+    def test_confirmed_quantity_change_reaches_the_timeline(self, mock_opts, mock_chat, client, sample_wine):
         wine_id = sample_wine["wine"]["id"]
+        data = self._propose(client, mock_opts, mock_chat, (
+            'OK\n[EDIT_WINE]\n{"id": ' + str(wine_id) + ', "quantity": 1}\n[/EDIT_WINE]'
+        ))
+        entries = client.get("/api/timeline").get_json()["entries"]
+        assert not [e for e in entries if e["action"] == "consumed"]
 
-        mock_chat.return_value = (
-            'Menge aktualisiert!\n[EDIT_WINE]\n'
-            '{"id": ' + str(wine_id) + ', "quantity": 1}\n'
-            '[/EDIT_WINE]'
-        )
+        self._confirm(client, data["wine_proposal"])
 
-        client.post(
-            "/api/chat",
-            data=json.dumps({"message": "Set quantity to 1", "edit_wines": True}),
-            content_type="application/json",
-        )
-
-        resp = client.get("/api/timeline")
-        data = json.loads(resp.data)
-        consumed = [e for e in data["entries"] if e["action"] == "consumed"]
-        assert len(consumed) >= 1
+        entries = client.get("/api/timeline").get_json()["entries"]
+        assert len([e for e in entries if e["action"] == "consumed"]) == 1
 
     @patch("app._call_chat")
     @patch("app.load_options")
-    def test_chat_edit_nonexistent_wine(self, mock_opts, mock_chat, client):
-        """Editing a nonexistent wine should not crash."""
-        mock_opts.return_value = self.CHAT_OPTS
-        mock_chat.return_value = (
-            'OK\n[EDIT_WINE]\n{"id": 99999, "year": 2020}\n[/EDIT_WINE]'
-        )
-
-        resp = client.post(
-            "/api/chat",
-            data=json.dumps({"message": "Edit it", "edit_wines": True}),
-            content_type="application/json",
-        )
-        data = json.loads(resp.data)
-        assert data["ok"] is True
-        assert data.get("wine_action") is None
-
-    @patch("app._call_chat")
-    @patch("app.load_options")
-    def test_chat_delete_wine(self, mock_opts, mock_chat, client, sample_wine):
-        """Deleting a wine via chat should remove it from DB."""
-        mock_opts.return_value = self.CHAT_OPTS
+    def test_delete_block_deletes_nothing_until_confirmed(self, mock_opts, mock_chat, client, sample_wine):
         wine_id = sample_wine["wine"]["id"]
+        data = self._propose(client, mock_opts, mock_chat, (
+            'Soll dieser Wein weg?\n[DELETE_WINE]\n{"id": ' + str(wine_id) + '}\n[/DELETE_WINE]'
+        ))
 
-        mock_chat.return_value = (
-            'Wein gelöscht!\n[DELETE_WINE]\n'
-            '{"id": ' + str(wine_id) + '}\n'
-            '[/DELETE_WINE]'
-        )
-
-        resp = client.post(
-            "/api/chat",
-            data=json.dumps({"message": "Delete it", "edit_wines": True}),
-            content_type="application/json",
-        )
-        data = json.loads(resp.data)
-        assert data["ok"] is True
-        assert data["wine_action"]["action"] == "deleted"
+        proposal = data["wine_proposal"]
+        assert proposal["action"] == "delete"
+        assert (proposal["name"], proposal["year"]) == ("Château Test", 2020)
+        assert proposal["details"] == [{"label": "Anzahl Flaschen", "value": "3"}]
         assert "[DELETE_WINE]" not in data["response"]
+        assert client.get(f"/api/wine/{wine_id}").status_code == 200
 
-        # Verify wine is gone
-        resp2 = client.get(f"/api/wine/{wine_id}")
-        assert resp2.status_code == 404
+        result = self._confirm(client, proposal).get_json()
 
-    @patch("app._call_chat")
-    @patch("app.load_options")
-    def test_chat_delete_creates_timeline(self, mock_opts, mock_chat, client, sample_wine):
-        """Deleting a wine via chat should create a timeline entry."""
-        mock_opts.return_value = self.CHAT_OPTS
-        wine_id = sample_wine["wine"]["id"]
-
-        mock_chat.return_value = (
-            'Gelöscht!\n[DELETE_WINE]\n{"id": ' + str(wine_id) + '}\n[/DELETE_WINE]'
-        )
-
-        client.post(
-            "/api/chat",
-            data=json.dumps({"message": "Delete it", "edit_wines": True}),
-            content_type="application/json",
-        )
-
-        resp = client.get("/api/timeline")
-        data = json.loads(resp.data)
-        removed = [e for e in data["entries"] if e["action"] == "removed"]
-        assert len(removed) >= 1
+        assert result["wine_action"]["action"] == "deleted"
+        assert client.get(f"/api/wine/{wine_id}").status_code == 404
+        removed = [e for e in client.get("/api/timeline").get_json()["entries"] if e["action"] == "removed"]
         assert removed[0]["wine_name"] == "Château Test"
 
     @patch("app._call_chat")
     @patch("app.load_options")
-    def test_chat_delete_is_restorable(self, mock_opts, mock_chat, client, sample_wine):
-        """A wine deleted via chat can be restored like one deleted via /delete."""
-        mock_opts.return_value = self.CHAT_OPTS
+    def test_confirmed_delete_is_restorable(self, mock_opts, mock_chat, client, sample_wine):
         wine_id = sample_wine["wine"]["id"]
-        mock_chat.return_value = (
-            'Gelöscht!\n[DELETE_WINE]\n{"id": ' + str(wine_id) + '}\n[/DELETE_WINE]'
-        )
-
-        client.post(
-            "/api/chat",
-            data=json.dumps({"message": "Delete it", "edit_wines": True}),
-            content_type="application/json",
-        )
+        data = self._propose(client, mock_opts, mock_chat, (
+            'OK\n[DELETE_WINE]\n{"id": ' + str(wine_id) + '}\n[/DELETE_WINE]'
+        ))
+        self._confirm(client, data["wine_proposal"])
         assert client.get(f"/api/wine/{wine_id}").status_code == 404
 
-        resp = client.post(f"/api/wine/{wine_id}/restore")
-        data = json.loads(resp.data)
-        assert data["ok"] is True
-        assert data["wine"]["name"] == sample_wine["wine"]["name"]
+        restored = client.post(f"/api/wine/{wine_id}/restore").get_json()
 
+        assert restored["ok"] is True
+        assert restored["wine"]["name"] == sample_wine["wine"]["name"]
         timeline = client.get("/api/timeline").get_json()
         assert not [e for e in timeline["entries"] if e["action"] == "removed"]
 
+    @pytest.mark.parametrize("reply", [
+        'OK\n[EDIT_WINE]\n{"id": 99999, "year": 2020}\n[/EDIT_WINE]',
+        'OK\n[DELETE_WINE]\n{"id": 99999}\n[/DELETE_WINE]',
+        'OK\n[ADD_WINE]\n{"name": "Broken", "year": 2020,}\n[/ADD_WINE]',
+        'OK\n[ADD_WINE]\n{"year": 2020}\n[/ADD_WINE]',
+        'OK\n[DELETE_WINE]\n{"id": 1',
+    ])
     @patch("app._call_chat")
     @patch("app.load_options")
-    def test_chat_readonly_cannot_trigger_wine_actions(self, mock_opts, mock_chat, client, sample_wine, auth_client):
-        """Readonly users must not trigger wine actions via chat, even with edit_wines=true."""
-        mock_opts.return_value = self.CHAT_OPTS
-        wine_id = sample_wine["wine"]["id"]
-        mock_chat.return_value = (
-            'OK\n[DELETE_WINE]\n{"id": ' + str(wine_id) + '}\n[/DELETE_WINE]'
-        )
+    def test_unusable_block_is_reported_instead_of_dropped(self, mock_opts, mock_chat, reply, client):
+        data = self._propose(client, mock_opts, mock_chat, reply)
 
+        assert data["ok"] is True
+        assert data["wine_proposal_error"] == "unusable"
+        assert "wine_proposal" not in data
+        assert data["response"] == "OK"
+
+    @patch("app._call_chat")
+    @patch("app.load_options")
+    def test_block_inside_a_code_fence_is_read(self, mock_opts, mock_chat, client):
+        data = self._propose(client, mock_opts, mock_chat, (
+            'OK\n[ADD_WINE]\n```json\n{"name": "Fenced Wine"}\n```\n[/ADD_WINE]'
+        ))
+
+        assert data["wine_proposal"]["name"] == "Fenced Wine"
+
+    @patch("app._call_chat")
+    @patch("app.load_options")
+    def test_only_the_first_block_is_proposed(self, mock_opts, mock_chat, client, sample_wine):
+        wine_id = sample_wine["wine"]["id"]
+        data = self._propose(client, mock_opts, mock_chat, (
+            'OK\n[EDIT_WINE]\n{"id": ' + str(wine_id) + ', "rating": 1}\n[/EDIT_WINE]\n'
+            '[DELETE_WINE]\n{"id": ' + str(wine_id) + '}\n[/DELETE_WINE]'
+        ))
+
+        assert data["wine_proposal"]["action"] == "edit"
+        assert data["response"] == "OK"
+
+    @patch("app._call_chat")
+    @patch("app.load_options")
+    def test_confirming_a_change_to_a_vanished_wine_fails(self, mock_opts, mock_chat, client, sample_wine):
+        wine_id = sample_wine["wine"]["id"]
+        data = self._propose(client, mock_opts, mock_chat, (
+            'OK\n[EDIT_WINE]\n{"id": ' + str(wine_id) + ', "rating": 1}\n[/EDIT_WINE]'
+        ))
+        client.post(f"/delete/{wine_id}", headers={"X-Requested-With": "XMLHttpRequest"})
+
+        resp = self._confirm(client, data["wine_proposal"])
+
+        assert resp.status_code == 400
+        assert resp.get_json() == {"ok": False, "error": "action_failed"}
+
+    @pytest.mark.parametrize("payload, error", [
+        ({"action": "drop", "data": {"id": 1}}, "invalid_action"),
+        ({"action": "delete", "data": "1"}, "json_body_required"),
+        ({"action": "delete"}, "json_body_required"),
+    ])
+    def test_action_endpoint_rejects_malformed_requests(self, payload, error, client, sample_wine):
+        resp = client.post("/api/chat/action", data=json.dumps(payload), content_type="application/json")
+
+        assert resp.status_code == 400
+        assert resp.get_json()["error"] == error
+        assert client.get(f"/api/wine/{sample_wine['wine']['id']}").status_code == 200
+
+    @patch("app._call_chat")
+    @patch("app.load_options")
+    def test_readonly_gets_no_proposal_and_cannot_confirm(self, mock_opts, mock_chat, client, sample_wine, auth_client):
+        wine_id = sample_wine["wine"]["id"]
+        block = '[DELETE_WINE]\n{"id": ' + str(wine_id) + '}\n[/DELETE_WINE]'
         c = auth_client({"viewer": ("pass", "readonly")})
         c.post("/login", data={"username": "viewer", "password": "pass"})
+
+        data = self._propose(c, mock_opts, mock_chat, "OK\n" + block)
         resp = c.post(
-            "/api/chat",
-            data=json.dumps({"message": "Delete it", "edit_wines": True}),
+            "/api/chat/action",
+            data=json.dumps({"action": "delete", "data": {"id": wine_id}}),
             content_type="application/json",
         )
-        data = json.loads(resp.data)
-        assert data["ok"] is True
-        assert data.get("wine_action") is None
-        # Wine must still exist
-        resp2 = c.get(f"/api/wine/{wine_id}")
-        assert resp2.status_code == 200
 
-    @patch("app._call_chat")
-    @patch("app.load_options")
-    def test_chat_delete_nonexistent_wine(self, mock_opts, mock_chat, client):
-        """Deleting a nonexistent wine should not crash."""
-        mock_opts.return_value = self.CHAT_OPTS
-        mock_chat.return_value = (
-            'OK\n[DELETE_WINE]\n{"id": 99999}\n[/DELETE_WINE]'
-        )
-
-        resp = client.post(
-            "/api/chat",
-            data=json.dumps({"message": "Delete it", "edit_wines": True}),
-            content_type="application/json",
-        )
-        data = json.loads(resp.data)
-        assert data["ok"] is True
-        assert data.get("wine_action") is None
+        assert "wine_proposal" not in data
+        assert resp.status_code == 403
+        assert c.get(f"/api/wine/{wine_id}").status_code == 200
 
     # ── Enrichment: chat add must populate maturity/taste/food like /reload ──
 
@@ -2208,38 +2188,20 @@ class TestChatWineEditing:
     @patch("app._call_ai_single")
     @patch("app._call_chat")
     @patch("app.load_options")
-    def test_chat_add_wine_enriches_maturity_taste_food(
-        self, mock_opts, mock_chat, mock_single, client
-    ):
-        """Chat ADD_WINE should trigger an AI enrichment pass that fills
-        maturity_data, taste_profile and food_pairings in the DB."""
-        mock_opts.return_value = self.CHAT_OPTS
-        mock_chat.return_value = (
+    def test_confirmed_add_enriches_maturity_taste_food(self, mock_opts, mock_chat, mock_single, client):
+        data = self._propose(client, mock_opts, mock_chat, (
             '[ADD_WINE]\n'
             '{"name": "Chateau Test", "year": 2020, "wine_type": "Rotwein", '
-            '"region": "Bordeaux", "grape": "Merlot", "quantity": 1, '
-            '"image_index": null}\n'
+            '"region": "Bordeaux", "grape": "Merlot", "quantity": 1, "image_index": null}\n'
             '[/ADD_WINE]'
-        )
+        ))
+        assert not mock_single.called
         mock_single.return_value = self.ENRICHMENT_JSON
 
-        resp = client.post(
-            "/api/chat",
-            data=json.dumps({"message": "Add it", "edit_wines": True}),
-            content_type="application/json",
-        )
-        data = json.loads(resp.data)
-        assert resp.status_code == 200
-        assert data["wine_action"]["name"] == "Chateau Test"
-        wine_id = data["wine_action"]["id"]
+        result = self._confirm(client, data["wine_proposal"]).get_json()
 
-        # Enrichment call must have happened
         assert mock_single.called
-
-        # DB row should now contain the enriched fields
-        row = client.get(f"/api/wine/{wine_id}").get_json()
-        assert row["ok"] is True
-        w = row["wine"]
+        w = client.get(f"/api/wine/{result['wine_action']['id']}").get_json()["wine"]
         assert w["maturity_data"]["peak"] == [2027, 2029]
         assert w["taste_profile"]["body"] == 4
         assert "Rinderbraten" in w["food_pairings"]
@@ -2247,70 +2209,58 @@ class TestChatWineEditing:
     @patch("app._call_ai_single")
     @patch("app._call_chat")
     @patch("app.load_options")
-    def test_chat_add_wine_enrichment_failure_soft(
-        self, mock_opts, mock_chat, mock_single, client
-    ):
-        """If the enrichment call raises, the wine must still be created."""
-        mock_opts.return_value = self.CHAT_OPTS
-        mock_chat.return_value = (
+    def test_confirmed_add_survives_failing_enrichment(self, mock_opts, mock_chat, mock_single, client):
+        data = self._propose(client, mock_opts, mock_chat, (
             '[ADD_WINE]\n'
-            '{"name": "Resilient Wine", "year": 2021, "wine_type": "Weisswein", '
-            '"quantity": 1, "image_index": null}\n'
+            '{"name": "Resilient Wine", "year": 2021, "wine_type": "Weisswein", "image_index": null}\n'
             '[/ADD_WINE]'
-        )
+        ))
         mock_single.side_effect = RuntimeError("AI provider is down")
 
-        resp = client.post(
-            "/api/chat",
-            data=json.dumps({"message": "Add it", "edit_wines": True}),
-            content_type="application/json",
-        )
-        data = json.loads(resp.data)
-        assert resp.status_code == 200
-        assert data["wine_action"] is not None
-        assert data["wine_action"]["name"] == "Resilient Wine"
+        result = self._confirm(client, data["wine_proposal"]).get_json()
 
-        row = client.get(f"/api/wine/{data['wine_action']['id']}").get_json()
-        assert row["ok"] is True
-        assert row["wine"]["maturity_data"] is None
-        assert row["wine"]["taste_profile"] is None
+        assert result["wine_action"]["name"] == "Resilient Wine"
+        wine = client.get(f"/api/wine/{result['wine_action']['id']}").get_json()["wine"]
+        assert wine["maturity_data"] is None
+        assert wine["taste_profile"] is None
 
     @patch("app._call_ai_single")
     @patch("app._call_chat")
     @patch("app.load_options")
-    def test_chat_add_wine_enrichment_preserves_chat_drink_window(
-        self, mock_opts, mock_chat, mock_single, client
-    ):
-        """Enrichment must not overwrite drink_from/drink_until set by the chat."""
-        mock_opts.return_value = self.CHAT_OPTS
-        mock_chat.return_value = (
+    def test_enrichment_keeps_the_proposed_drink_window(self, mock_opts, mock_chat, mock_single, client):
+        data = self._propose(client, mock_opts, mock_chat, (
             '[ADD_WINE]\n'
             '{"name": "Window Wine", "year": 2020, "wine_type": "Rotwein", '
-            '"drink_from": 2025, "drink_until": 2035, "quantity": 1, '
-            '"image_index": null}\n'
+            '"drink_from": 2025, "drink_until": 2035, "image_index": null}\n'
             '[/ADD_WINE]'
-        )
-        # Enrichment returns a *different* window - must be ignored
+        ))
         mock_single.return_value = json.dumps({
             "drink_from": 2099,
             "drink_until": 2100,
             "taste_profile": {"body": 3, "tannin": 3, "acidity": 3, "sweetness": 1},
         })
 
-        resp = client.post(
-            "/api/chat",
-            data=json.dumps({"message": "Add it", "edit_wines": True}),
-            content_type="application/json",
-        )
-        data = json.loads(resp.data)
-        wine_id = data["wine_action"]["id"]
+        result = self._confirm(client, data["wine_proposal"]).get_json()
 
-        row = client.get(f"/api/wine/{wine_id}").get_json()
-        w = row["wine"]
-        assert w["drink_from"] == 2025
-        assert w["drink_until"] == 2035
-        # Taste still got enriched
+        w = client.get(f"/api/wine/{result['wine_action']['id']}").get_json()["wine"]
+        assert (w["drink_from"], w["drink_until"]) == (2025, 2035)
         assert w["taste_profile"]["body"] == 3
+
+    @patch("app._call_ai_single")
+    @patch("app._call_chat")
+    @patch("app.load_options")
+    def test_enrichment_fills_window_and_notes_left_null(self, mock_opts, mock_chat, mock_single, client):
+        data = self._propose(client, mock_opts, mock_chat, (
+            '[ADD_WINE]\n'
+            '{"name": "Null Wine", "year": 2020, "notes": null, "drink_from": null, "drink_until": null}\n'
+            '[/ADD_WINE]'
+        ))
+        mock_single.return_value = json.dumps({"drink_from": 2024, "drink_until": 2031, "notes": "Kirsche, Zeder"})
+
+        result = self._confirm(client, data["wine_proposal"]).get_json()
+
+        w = client.get(f"/api/wine/{result['wine_action']['id']}").get_json()["wine"]
+        assert (w["drink_from"], w["drink_until"], w["notes"]) == (2024, 2031, "Kirsche, Zeder")
 
 
 # ── Maturity / Taste / Food Pairings ─────────────────────────────────────────

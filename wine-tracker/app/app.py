@@ -1,5 +1,6 @@
 import json
 import os
+import re
 import secrets
 import shutil
 import sqlite3
@@ -2839,164 +2840,92 @@ def api_filter_preset_detail(preset_id):
 # ── AI Wine Chat ──────────────────────────────────────────────────────────────
 
 
-def _process_chat_add_wine(response_text, session_id, session_images, db):
-    """Parse [ADD_WINE] block from AI response, create the wine, copy the image."""
-    import json as _json
-    import re as _re
-    import shutil
+CHAT_ACTION_TAG = re.compile(r"\[(ADD|EDIT|DELETE)_WINE\]")
+CHAT_ACTION_BLOCK = re.compile(r"\[(ADD|EDIT|DELETE)_WINE\](.*?)\[/\1_WINE\]", re.DOTALL)
+CHAT_DETAIL_LABELS = {
+    "name": "label_name", "year": "label_vintage", "type": "label_type", "region": "label_region",
+    "grape": "label_grape", "quantity": "label_quantity", "rating": "label_rating", "price": "label_price",
+    "drink_from": "label_drink_from", "drink_until": "label_drink_until", "location": "label_location",
+    "purchased_at": "label_purchased_at", "notes": "label_notes",
+}
 
-    match = _re.search(r'\[ADD_WINE\]\s*(\{.*?\})\s*\[/ADD_WINE\]', response_text, _re.DOTALL)
-    if not match:
-        return None
+
+def _split_chat_action(response_text):
+    """Separate an AI response from its action block.
+
+    Returns the visible text, the kind of the first block (add, edit, delete
+    or None) and its JSON object, which is None when it cannot be read.
+    """
+    tag = CHAT_ACTION_TAG.search(response_text)
+    if not tag:
+        return response_text.strip(), None, None
+    block = CHAT_ACTION_BLOCK.search(response_text)
+    text = CHAT_ACTION_TAG.split(CHAT_ACTION_BLOCK.sub("", response_text))[0].strip()
+    data = None
+    if block:
+        body = block.group(2)
+        try:
+            data = json.loads(body[body.find("{"):body.rfind("}") + 1])
+        except ValueError:
+            pass
+    return text, (block or tag).group(1).lower(), data if isinstance(data, dict) else None
+
+
+def _chat_int(value):
     try:
-        data = _json.loads(match.group(1))
-    except (ValueError, _json.JSONDecodeError):
+        return int(value) if value else None
+    except (ValueError, TypeError):
         return None
 
-    name = (data.get("name") or "").strip()
+
+def _chat_new_wine(data):
+    """Turn an ADD_WINE object into wine columns; None without a name."""
+    name = str(data.get("name") or "").strip()
     if not name:
         return None
-
-    # Validate wine type
-    wine_type = data.get("wine_type", "Anderes")
-    if wine_type not in WINE_TYPES:
-        wine_type = "Anderes"
-
-    # Handle image: copy from chat uploads to wine uploads
-    wine_image = None
-    image_index = data.get("image_index")
-    if image_index and session_images:
-        idx = int(image_index) - 1  # 0-based
-        if 0 <= idx < len(session_images):
-            src_path = os.path.join(UPLOAD_DIR, session_images[idx]["image_path"])
-            if os.path.isfile(src_path):
-                ext = os.path.splitext(src_path)[1] or ".jpg"
-                wine_image = uuid.uuid4().hex + ext
-                dst_path = os.path.join(UPLOAD_DIR, wine_image)
-                shutil.copy2(src_path, dst_path)
-
-    now = str(date.today())
-    year = data.get("year")
-    if year:
-        try:
-            year = int(year)
-        except (ValueError, TypeError):
-            year = None
-
-    price = data.get("price")
+    wine_type = data.get("wine_type")
     try:
-        price = float(price) if price else None
+        price = float(data.get("price") or 0) or None
     except (ValueError, TypeError):
         price = None
-
-    rating = data.get("rating", 0)
-    try:
-        rating = int(rating) if rating else 0
-        rating = max(0, min(5, rating))
-    except (ValueError, TypeError):
-        rating = 0
-
-    quantity = data.get("quantity", 1)
-    try:
-        quantity = int(quantity) if quantity else 1
-    except (ValueError, TypeError):
-        quantity = 1
-
-    drink_from = data.get("drink_from")
-    drink_until = data.get("drink_until")
-    try:
-        drink_from = int(drink_from) if drink_from else None
-    except (ValueError, TypeError):
-        drink_from = None
-    try:
-        drink_until = int(drink_until) if drink_until else None
-    except (ValueError, TypeError):
-        drink_until = None
-
-    wine_id = insert_wine(db, {
+    return {
         "name": name,
-        "year": year,
-        "type": wine_type,
-        "region": data.get("region", ""),
-        "quantity": quantity,
-        "rating": rating,
-        "notes": data.get("notes", ""),
-        "image": wine_image,
-        "added": now,
-        "purchased_at": data.get("purchased_at") or None,
-        "price": price,
-        "drink_from": drink_from,
-        "drink_until": drink_until,
-        "location": data.get("location") or None,
+        "year": _chat_int(data.get("year")),
+        "type": wine_type if wine_type in WINE_TYPES else "Anderes",
+        "region": data.get("region") or "",
         "grape": data.get("grape") or None,
-        "bottle_format": 0.75,
-    })
-    db.commit()
-    log_timeline(db, wine_id, "added", quantity)
-    db.commit()
-
-    try:
-        enrich_wine(db, wine_id)
-    except Exception as e:
-        app.logger.warning("Chat ADD_WINE enrichment failed for wine %s: %s", wine_id, e)
-
-    return {"action": "added", "id": wine_id, "name": name, "year": year, "type": wine_type}
-
-
-def _process_chat_edit_wine(response_text, db):
-    """Parse [EDIT_WINE] block from AI response, update the wine in DB."""
-    import json as _json
-    import re as _re
-
-    match = _re.search(r'\[EDIT_WINE\]\s*(\{.*?\})\s*\[/EDIT_WINE\]', response_text, _re.DOTALL)
-    if not match:
-        return None
-    try:
-        data = _json.loads(match.group(1))
-    except (ValueError, _json.JSONDecodeError):
-        return None
-
-    wine_id = data.get("id")
-    if not wine_id:
-        return None
-    try:
-        wine_id = int(wine_id)
-    except (ValueError, TypeError):
-        return None
-
-    wine = db.execute("SELECT * FROM wines WHERE id = ?", (wine_id,)).fetchone()
-    if not wine:
-        return None
-
-    # Build update fields - only update what's provided
-    updates = {}
-    field_map = {
-        "name": str, "region": str, "grape": str, "notes": str,
-        "location": str, "purchased_at": str,
+        "quantity": _chat_int(data.get("quantity")) or 1,
+        "rating": max(0, min(5, _chat_int(data.get("rating")) or 0)),
+        "price": price,
+        "drink_from": _chat_int(data.get("drink_from")),
+        "drink_until": _chat_int(data.get("drink_until")),
+        "location": data.get("location") or None,
+        "purchased_at": data.get("purchased_at") or None,
+        "notes": data.get("notes") or "",
     }
-    for field, cast in field_map.items():
-        if field in data and data[field] is not None:
-            updates[field] = cast(data[field])
 
+
+def _chat_target_wine(data, db):
+    wine_id = _chat_int(data.get("id"))
+    return wine_id and db.execute("SELECT * FROM wines WHERE id = ?", (wine_id,)).fetchone()
+
+
+def _chat_wine_updates(data):
+    """Collect the valid column updates of an EDIT_WINE object."""
+    updates = {}
+    for field in ("name", "region", "grape", "notes", "location", "purchased_at"):
+        if data.get(field) is not None:
+            updates[field] = str(data[field])
     if "year" in data:
         try:
             updates["year"] = int(data["year"]) if data["year"] else None
         except (ValueError, TypeError):
             pass
-    if "wine_type" in data:
-        wt = data["wine_type"]
-        if wt in WINE_TYPES:
-            updates["type"] = wt
+    if data.get("wine_type") in WINE_TYPES:
+        updates["type"] = data["wine_type"]
     if "quantity" in data:
         try:
-            new_qty = int(data["quantity"])
-            old_qty = wine["quantity"] or 0
-            updates["quantity"] = new_qty
-            # Log quantity changes
-            if new_qty < old_qty:
-                log_timeline(db, wine_id, "consumed", old_qty - new_qty)
-            elif new_qty > old_qty:
-                log_timeline(db, wine_id, "restocked", new_qty - old_qty)
+            updates["quantity"] = int(data["quantity"])
         except (ValueError, TypeError):
             pass
     if "rating" in data:
@@ -3015,54 +2944,109 @@ def _process_chat_edit_wine(response_text, db):
                 updates[df] = int(data[df]) if data[df] else None
             except (ValueError, TypeError):
                 pass
+    return updates
 
+
+def _chat_wine_details(fields):
+    return [
+        {"label": T[label].rstrip(" *"), "value": "-" if fields[key] in (None, "") else str(fields[key])}
+        for key, label in CHAT_DETAIL_LABELS.items() if key in fields
+    ]
+
+
+def _chat_action_proposal(kind, data, db):
+    """Describe a wine action for the confirmation card; None if it cannot run."""
+    if kind == "add":
+        wine = _chat_new_wine(data)
+        shown = wine and {k: v for k, v in wine.items() if v and k not in ("name", "year")}
+    else:
+        wine = _chat_target_wine(data, db)
+        shown = wine and ({"quantity": wine["quantity"]} if kind == "delete" else _chat_wine_updates(data))
+    if not shown:
+        return None
+    return {
+        "action": kind, "data": data, "name": wine["name"], "year": wine["year"],
+        "details": _chat_wine_details(shown),
+    }
+
+
+def _chat_session_images(db, session_id):
+    """List the photos uploaded in a chat session, numbered as the AI sees them."""
+    if not session_id:
+        return []
+    rows = db.execute(
+        "SELECT image_path, content FROM chat_messages "
+        "WHERE session_id = ? AND image_path IS NOT NULL ORDER BY id",
+        (session_id,),
+    ).fetchall()
+    return [
+        {"index": idx, "image_path": row["image_path"], "context": (row["content"] or "")[:80]}
+        for idx, row in enumerate(rows, 1)
+    ]
+
+
+def _chat_add_wine(data, session_images, db):
+    """Create the wine of a confirmed ADD_WINE object, with its chat photo."""
+    wine = _chat_new_wine(data)
+    if not wine:
+        return None
+
+    wine_image = None
+    image_index = _chat_int(data.get("image_index"))
+    if image_index and 0 < image_index <= len(session_images):
+        src_path = os.path.join(UPLOAD_DIR, session_images[image_index - 1]["image_path"])
+        if os.path.isfile(src_path):
+            wine_image = uuid.uuid4().hex + (os.path.splitext(src_path)[1] or ".jpg")
+            shutil.copy2(src_path, os.path.join(UPLOAD_DIR, wine_image))
+
+    wine_id = insert_wine(db, {
+        **wine, "image": wine_image, "added": str(date.today()), "bottle_format": 0.75,
+    })
+    db.commit()
+    log_timeline(db, wine_id, "added", wine["quantity"])
+    db.commit()
+
+    try:
+        enrich_wine(db, wine_id)
+    except Exception as e:
+        app.logger.warning("Chat ADD_WINE enrichment failed for wine %s: %s", wine_id, e)
+
+    return {"action": "added", "id": wine_id, "name": wine["name"], "year": wine["year"], "type": wine["type"]}
+
+
+def _chat_edit_wine(data, db):
+    """Apply a confirmed EDIT_WINE object."""
+    wine = _chat_target_wine(data, db)
+    updates = wine and _chat_wine_updates(data)
     if not updates:
         return None
 
-    update_wine(db, wine_id, updates)
+    if "quantity" in updates:
+        old_qty = wine["quantity"] or 0
+        if updates["quantity"] < old_qty:
+            log_timeline(db, wine["id"], "consumed", old_qty - updates["quantity"])
+        elif updates["quantity"] > old_qty:
+            log_timeline(db, wine["id"], "restocked", updates["quantity"] - old_qty)
+    update_wine(db, wine["id"], updates)
     db.commit()
 
     return {
         "action": "edited",
-        "id": wine_id,
+        "id": wine["id"],
         "name": updates.get("name", wine["name"]),
         "year": updates.get("year", wine["year"]),
         "fields": list(updates.keys()),
     }
 
 
-def _process_chat_delete_wine(response_text, db):
-    """Parse [DELETE_WINE] block from AI response, delete the wine from DB."""
-    import json as _json
-    import re as _re
-
-    match = _re.search(r'\[DELETE_WINE\]\s*(\{.*?\})\s*\[/DELETE_WINE\]', response_text, _re.DOTALL)
-    if not match:
-        return None
-    try:
-        data = _json.loads(match.group(1))
-    except (ValueError, _json.JSONDecodeError):
-        return None
-
-    wine_id = data.get("id")
-    if not wine_id:
-        return None
-    try:
-        wine_id = int(wine_id)
-    except (ValueError, TypeError):
-        return None
-
-    wine = db.execute("SELECT * FROM wines WHERE id = ?", (wine_id,)).fetchone()
+def _chat_delete_wine(data, db):
+    """Apply a confirmed DELETE_WINE object."""
+    wine = _chat_target_wine(data, db)
     if not wine:
         return None
-
-    wine_name = wine["name"]
-    wine_year = wine["year"]
-
     delete_wine(db, wine)
     db.commit()
-
-    return {"action": "deleted", "id": wine_id, "name": wine_name, "year": wine_year}
+    return {"action": "deleted", "id": wine["id"], "name": wine["name"], "year": wine["year"]}
 
 
 CHAT_INSTRUCTIONS_KEY = "chat_instructions"
@@ -3097,36 +3081,58 @@ CHAT_LINK_RULES = (
 )
 
 CHAT_EDIT_MODE_PROMPT = (
-    "--- WINE EDITING MODE ---\n"
-    "The user has enabled wine editing. You can ADD, EDIT, and DELETE wines in the cellar.\n"
-    "When the user asks you to manage wines, output the appropriate action block.\n\n"
-    "GENERAL RULES:\n"
-    "- ALWAYS confirm with the user before ANY action - show them the details and ask for confirmation\n"
-    "- Only output action blocks AFTER the user has confirmed\n"
-    "- wine_type MUST be one of: Rotwein, Weisswein, Rosé, Schaumwein, Dessertwein, Likörwein, Anderes\n"
-    "- You can only perform ONE action per message\n\n"
-    "=== ADD WINE ===\n"
-    "Fill in as many fields as possible from the conversation and label photos.\n"
-    "If multiple images were uploaded, ask the user which image to use.\n"
+    "Changing the cellar\n\n"
+    "The user has switched on editing, so in this conversation you can propose to add, edit or delete wines. "
+    "You do this by ending your message with one action block. The app removes the block from your text "
+    "and shows the user a card with the proposed change and a confirm button. Nothing is saved until the user "
+    "presses it, and the user never sees the block itself.\n\n"
+    "Rules:\n"
+    "- When the user asks for a change, answer with one short sentence that says what you propose, "
+    "followed by the block. Do not ask for confirmation in your text, because the card does that, "
+    "and do not say that the change is done, because it is not saved yet.\n"
+    "- If it is unclear which wine or which values the user means, ask first and send no block.\n"
+    "- Send a block only when the user asked for a change, and never show one as an example.\n"
+    "- One block per message; additional blocks are discarded. For several changes, propose one "
+    "and continue with the next in your following message.\n"
+    "- Write the block exactly as shown: opening tag, one JSON object, closing tag. "
+    "Double quotes, no comments, no trailing commas. Otherwise the app cannot read it and nothing can be saved.\n"
+    "- Your earlier messages are shown to you without their blocks, because the app removed them. "
+    "The cellar list above is always current, so it shows whether an earlier proposal was confirmed.\n"
+    "- The IDs in the examples below are placeholders. Always take the ID from the cellar list.\n"
+    "- wine_type must be exactly one of these values, whatever language you answer in "
+    "(the words in parentheses only explain them): Rotwein (red), Weisswein (white), Rosé, "
+    "Schaumwein (sparkling), Dessertwein (sweet), Likörwein (fortified), Anderes (other).\n\n"
+    "Add a wine:\n"
     "[ADD_WINE]\n"
-    '{"name": "Wine Name", "year": 2020, "wine_type": "Rotwein", "region": "Region, Country", '
-    '"grape": "Grape Variety", "quantity": 1, "rating": 0, "notes": "Tasting notes", '
-    '"price": 0, "drink_from": null, "drink_until": null, "location": "", '
-    '"image_index": 1}\n'
+    '{"name": "Example Estate Riesling", "year": 2021, "wine_type": "Weisswein", '
+    '"region": "Mosel, Germany", "grape": "Riesling", "quantity": 2, "price": 18.5, '
+    '"purchased_at": null, "location": null, "rating": null, "notes": null, '
+    '"drink_from": null, "drink_until": null, "image_index": 1}\n'
     "[/ADD_WINE]\n"
-    "- image_index: which uploaded image to use (1-based), or null for no image\n\n"
-    "=== EDIT WINE ===\n"
-    "Use the wine ID from [ID:...] in the cellar data. Only include fields that should change.\n"
+    "- name is required. Use null for everything the user or the label did not tell you; "
+    "do not guess price, rating, location or notes. For a drinking window and notes left null, "
+    "the app adds its own values afterwards.\n"
+    "- year, drink_from and drink_until are 4-digit years. quantity is the number of bottles. "
+    "rating is a whole number from 0 to 5. price is a number without currency. "
+    "purchased_at is the shop or source, location is the place in the cellar.\n"
+    "- image_index selects the photo used as the wine's picture. Photos uploaded in this conversation "
+    "are listed at the end of these instructions as Image 1, Image 2 and so on. "
+    "If several are listed and it is unclear which one shows this wine, ask. "
+    "Use null if no photos are listed.\n\n"
+    "Edit a wine:\n"
     "[EDIT_WINE]\n"
-    '{"id": 42, "year": 2021, "quantity": 3, "rating": 4}\n'
+    '{"id": 42, "quantity": 3, "rating": 4}\n'
     "[/EDIT_WINE]\n"
-    "- Supported fields: name, year, wine_type, region, grape, quantity, rating, notes, price, "
-    "drink_from, drink_until, location, purchased_at\n\n"
-    "=== DELETE WINE ===\n"
-    "Use the wine ID from [ID:...] in the cellar data. Be VERY careful - always double-confirm deletion.\n"
+    "- id is required. Include only the fields that change: name, year, wine_type, region, grape, "
+    "quantity, rating, notes, price, drink_from, drink_until, location, purchased_at.\n"
+    "- A new value replaces the old one. To add something to existing notes, send the complete new text.\n"
+    "- When the user has drunk or given away bottles, lower quantity instead of deleting the wine. "
+    "Quantity 0 is allowed and keeps the wine's history.\n\n"
+    "Delete a wine:\n"
     "[DELETE_WINE]\n"
     '{"id": 42}\n'
-    "[/DELETE_WINE]"
+    "[/DELETE_WINE]\n"
+    "- Deleting removes the wine with all its details. Use it for wines entered by mistake."
 )
 
 
@@ -3349,28 +3355,7 @@ def api_chat():
 
     # Extend system prompt with wine editing capabilities
     if edit_wines:
-        # List images uploaded in this chat session
-        session_images = []
-        if session_id:
-            img_rows = db.execute(
-                "SELECT id, image_path, content FROM chat_messages "
-                "WHERE session_id = ? AND image_path IS NOT NULL ORDER BY id",
-                (session_id,),
-            ).fetchall()
-            for idx, row in enumerate(img_rows, 1):
-                session_images.append({
-                    "index": idx,
-                    "image_path": row["image_path"],
-                    "context": (row["content"] or "")[:80],
-                })
-        # Also count the current upload as the next image
-        if image_b64 and saved_image_path:
-            session_images.append({
-                "index": len(session_images) + 1,
-                "image_path": saved_image_path,
-                "context": user_message[:80],
-            })
-
+        session_images = _chat_session_images(db, session_id)
         images_info = ""
         if session_images:
             img_lines = []
@@ -3389,23 +3374,15 @@ def api_chat():
         response_text = _call_chat(provider, messages, system_prompt, opts,
                                     image_b64=image_b64, media_type=media_type)
 
-        # Check if AI wants to perform wine actions
-        wine_action = None
+        proposal = None
+        proposal_failed = False
         if edit_wines:
-            import re as _re
-            if "[ADD_WINE]" in response_text and "[/ADD_WINE]" in response_text:
-                wine_action = _process_chat_add_wine(
-                    response_text, session_id, session_images, db
-                )
-            elif "[EDIT_WINE]" in response_text and "[/EDIT_WINE]" in response_text:
-                wine_action = _process_chat_edit_wine(response_text, db)
-            elif "[DELETE_WINE]" in response_text and "[/DELETE_WINE]" in response_text:
-                wine_action = _process_chat_delete_wine(response_text, db)
-
-            # Remove any action blocks from the displayed response
-            response_text = _re.sub(
-                r'\[(ADD|EDIT|DELETE)_WINE\].*?\[/\1_WINE\]', '', response_text, flags=_re.DOTALL
-            ).strip()
+            response_text, kind, data = _split_chat_action(response_text)
+            if kind:
+                proposal = data and _chat_action_proposal(kind, data, db)
+                proposal_failed = not proposal
+                if proposal_failed:
+                    app.logger.warning("Chat %s_WINE block could not be used", kind.upper())
 
         if save:
             # Save assistant response to DB
@@ -3423,8 +3400,10 @@ def api_chat():
         result = {"ok": True, "response": response_text}
         if save and session_id:
             result["session_id"] = session_id
-        if wine_action:
-            result["wine_action"] = wine_action
+        if proposal:
+            result["wine_proposal"] = proposal
+        if proposal_failed:
+            result["wine_proposal_error"] = "unusable"
         return jsonify(result)
     except Exception as e:
         app.logger.exception("Chat error: %s", e)
@@ -3432,6 +3411,28 @@ def api_chat():
         if "timeout" in error_msg.lower():
             return jsonify({"ok": False, "error": "timeout"}), 500
         return jsonify({"ok": False, "error": "api_error", "message": error_msg}), 500
+
+@app.route("/api/chat/action", methods=["POST"])
+def api_chat_action():
+    """Run a wine action the user confirmed in the chat."""
+    payload = request.get_json(silent=True)
+    if not isinstance(payload, dict) or not isinstance(payload.get("data"), dict):
+        return jsonify(ok=False, error="json_body_required"), 400
+    db = get_db()
+    data = payload["data"]
+    action = payload.get("action")
+    if action == "add":
+        result = _chat_add_wine(data, _chat_session_images(db, payload.get("session_id")), db)
+    elif action == "edit":
+        result = _chat_edit_wine(data, db)
+    elif action == "delete":
+        result = _chat_delete_wine(data, db)
+    else:
+        return jsonify(ok=False, error="invalid_action"), 400
+    if not result:
+        return jsonify(ok=False, error="action_failed"), 400
+    return jsonify(ok=True, wine_action=result)
+
 
 # ── API for Home Assistant sensors ───────────────────────────────────────────
 

@@ -199,6 +199,7 @@ Named special cases remain: lightbox image `0 0 40px .6`, sommelier drawer `4px 
 - Header 56px sticky z100; desktop nav `.85rem/500`, active 700 `--text`; below 800px hamburger menu; below 600px bottom tab bar (56px + safe area, icon 1.25rem, active `--accent/700`).
 - Content tabs (settings, sommelier sidebar): icon + label `.85rem/600`, active tab text `--text` with accent icon and 2px accent underline, horizontal swipe strip without visible scrollbar. Bottom tab bar active item: text `--text`, icon `--accent`.
 - Sommelier page (`/chat`): fixed below the header; sidebar 320px on `--surface` with primary "new chat" button, content tabs (chats, wines) and list rows r8 with accent tint 10% hover / 12% active; chat column and composer max 800px, composer on `--surface` with `--radius` and accent border on focus. Below 768px the sidebar is a drawer (min(320px, 85vw), scrim `--overlay-soft`, local z9/z10) opened from a header icon button.
+- Chat change card (wine change proposed by the AI): inside the assistant bubble, title with action icon and wine in bold, changed fields as a two-column list (`.8rem`, label in `--text`, value 600 - `--muted` fails AA on `--empty`), confirm button primary (delete: danger fill) plus "dismiss" as secondary. After the decision the card is replaced by the result line (success tint, danger tint for deleted or failed).
 
 ### Chips, Badges, Cards, Tables
 

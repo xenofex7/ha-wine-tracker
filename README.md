@@ -69,7 +69,9 @@ with its own logins.
   Vivino ID set, exactly that wine is loaded and the ID is never overwritten
 - AI sommelier on its own page with full cellar CRUD: chats and the wines in
   stock in a sidebar, ask about your cellar, upload label photos, add, edit
-  and delete wines from the conversation, with persistent chat history
+  and delete wines from the conversation, with persistent chat history.
+  Every change the AI proposes appears as a card and is only saved once you
+  confirm it
 - Transparent AI context: Settings > Sommelier shows the full text sent to
   the AI provider and lets you edit the instructions that shape the answers
   and choose which wine details are included

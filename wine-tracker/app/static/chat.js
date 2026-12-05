@@ -303,26 +303,73 @@ function removeChatImage() {
   document.getElementById('chatImageThumb').src = '';
 }
 
-function appendChatWineAction(w) {
-  var label = w.name + (w.year ? ' ' + w.year : '');
-  var icon = 'lucide-circle-check';
-  var msg = T.chat_wine_added || 'added to cellar';
-  var cssClass = 'chat-wine-added';
-  if (w.action === 'edited') {
-    msg = T.chat_wine_edited || 'updated';
-  } else if (w.action === 'deleted') {
-    icon = 'lucide-trash-2';
-    msg = T.chat_wine_deleted || 'removed from cellar';
-    cssClass = 'chat-wine-deleted';
+var CHAT_PROPOSAL_ICONS = {add: 'lucide-plus', edit: 'lucide-pencil', delete: 'lucide-trash-2'};
+
+function appendChatCard(html) {
+  var bubble = appendChatMessage('assistant', '');
+  bubble.innerHTML = html;
+  scrollChatBottom();
+  return bubble;
+}
+
+function chatWineLabel(w) {
+  return escapeHtml(w.name + (w.year ? ' ' + w.year : ''));
+}
+
+function chatWineActionHtml(w) {
+  if (w.action === 'deleted') {
+    return '<div class="chat-wine-deleted"><i class="lucide lucide-trash-2"></i> '
+      + chatWineLabel(w) + ' ' + escapeHtml(T.chat_wine_deleted) + '</div>';
   }
-  var linkHtml = w.action === 'deleted'
-    ? escapeHtml(label)
-    : '<a href="wine:' + w.id + '">' + escapeHtml(label) + '</a>';
-  appendChatMessage('assistant',
-    '<div class="' + cssClass + '">'
-    + '<i class="lucide ' + icon + '"></i> '
-    + linkHtml + ' ' + msg
-    + '</div>', true);
+  return '<div class="chat-wine-added"><i class="lucide lucide-circle-check"></i> '
+    + '<a href="wine:' + w.id + '">' + chatWineLabel(w) + '</a> '
+    + escapeHtml(w.action === 'edited' ? T.chat_wine_edited : T.chat_wine_added) + '</div>';
+}
+
+function chatProposalFailedHtml() {
+  return '<div class="chat-wine-failed"><i class="lucide lucide-triangle-alert"></i> '
+    + escapeHtml(T.chat_proposal_failed) + '</div>';
+}
+
+function appendChatWineProposal(p) {
+  var html = '<div class="chat-wine-proposal">'
+    + '<div class="chat-wine-proposal-title"><i class="lucide ' + CHAT_PROPOSAL_ICONS[p.action] + '"></i> '
+    + escapeHtml(T['chat_propose_' + p.action]) + ' <strong>' + chatWineLabel(p) + '</strong></div>'
+    + '<dl class="chat-wine-proposal-details">';
+  p.details.forEach(function(d) {
+    html += '<dt>' + escapeHtml(d.label) + '</dt><dd>' + escapeHtml(d.value) + '</dd>';
+  });
+  html += '</dl><div class="ai-actions">'
+    + '<button type="button" class="' + (p.action === 'delete' ? 'btn-delete' : 'btn-submit') + ' ai-action-btn" data-proposal="confirm">'
+    + escapeHtml(T.chat_proposal_confirm) + '</button>'
+    + '<button type="button" class="btn-cancel ai-action-btn" data-proposal="dismiss">'
+    + escapeHtml(T.chat_proposal_dismiss) + '</button>'
+    + '</div></div>';
+  appendChatCard(html).firstChild.proposal = p;
+}
+
+function resolveChatWineProposal(button) {
+  var card = button.closest('.chat-wine-proposal');
+  if (button.dataset.proposal === 'dismiss') {
+    card.outerHTML = '<div class="chat-wine-dismissed">' + escapeHtml(T.chat_proposal_dismissed) + '</div>';
+    return;
+  }
+  var buttons = card.querySelectorAll('button');
+  buttons.forEach(function(b) { b.disabled = true; });
+  fetch(INGRESS + '/api/chat/action', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({action: card.proposal.action, data: card.proposal.data, session_id: _chatSessionId})
+  })
+    .then(function(r) { return r.json(); })
+    .then(function(data) {
+      card.outerHTML = data.ok ? chatWineActionHtml(data.wine_action) : chatProposalFailedHtml();
+      if (data.ok) loadSommelierWines();
+    })
+    .catch(function() {
+      buttons.forEach(function(b) { b.disabled = false; });
+      appToast(T.chat_error, 'error');
+    });
 }
 
 function sendChatMessage() {
@@ -374,10 +421,8 @@ function sendChatMessage() {
       if (data.session_id && chatRecOn) {
         _chatSessionId = data.session_id;
       }
-      if (data.wine_action) {
-        appendChatWineAction(data.wine_action);
-        loadSommelierWines();
-      }
+      if (data.wine_proposal) appendChatWineProposal(data.wine_proposal);
+      if (data.wine_proposal_error) appendChatCard(chatProposalFailedHtml());
       loadChatSessionList();
     } else {
       appendChatMessage('assistant', T.chat_error || 'Error getting response. Please try again.');
@@ -399,6 +444,11 @@ document.getElementById('chatMessages').addEventListener('click', function(e) {
   if (suggestion) {
     document.getElementById('chatInput').value = suggestion.textContent;
     sendChatMessage();
+    return;
+  }
+  var proposalButton = e.target.closest('[data-proposal]');
+  if (proposalButton) {
+    resolveChatWineProposal(proposalButton);
     return;
   }
   var link = e.target.closest('a[href^="wine:"]');

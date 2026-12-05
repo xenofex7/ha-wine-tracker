@@ -2310,13 +2310,22 @@ body.chat-page { overflow: hidden; }
 }
 .chat-wine-added a { color: var(--success); text-decoration: underline; }
 .chat-wine-added .lucide { font-size: 1.1rem; }
-.chat-wine-deleted {
+.chat-wine-deleted, .chat-wine-failed {
   display: flex; align-items: center; gap: .4rem;
   padding: .5rem .75rem; border-radius: 8px;
   background: color-mix(in srgb, var(--danger) 15%, transparent);
   color: var(--danger); font-size: .85rem; font-weight: 600;
 }
-.chat-wine-deleted .lucide { font-size: 1.1rem; }
+.chat-wine-deleted .lucide, .chat-wine-failed .lucide { font-size: 1.1rem; }
+.chat-wine-dismissed { font-size: .85rem; }
+.chat-wine-proposal { display: flex; flex-direction: column; gap: .6rem; }
+.chat-wine-proposal-title { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; }
+.chat-wine-proposal-details {
+  display: grid; grid-template-columns: auto 1fr; gap: .15rem .75rem;
+  margin: 0; font-size: .8rem;
+}
+.chat-wine-proposal-details:empty { display: none; }
+.chat-wine-proposal-details dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
 
 /* ── Chat session list ──────────────────────────────────────────────────────── */
 .chat-session-item {

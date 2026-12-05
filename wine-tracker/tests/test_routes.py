@@ -970,6 +970,23 @@ class TestChatPage:
         assert "closeChatSidebar()" in function_body("onChatSessionChanged")
         assert "classList.remove('sidebar-open')" in function_body("closeChatSidebar")
 
+    def test_wine_changes_wait_for_the_confirm_button(self, client):
+        """The chat only renders a proposal; the action endpoint is reached
+        from the confirm button alone."""
+        chat_js = client.get("/static/chat.js").data.decode()
+        send = chat_js[chat_js.find("function sendChatMessage()"):]
+        send = send[:send.find("\n}")]
+        resolve = chat_js[chat_js.find("function resolveChatWineProposal("):]
+        resolve = resolve[:resolve.find("\n}")]
+
+        assert "appendChatWineProposal(data.wine_proposal)" in send
+        assert "data.wine_proposal_error" in send
+        assert "/api/chat/action" not in send
+        assert chat_js.count("/api/chat/action") == 1
+        assert "/api/chat/action" in resolve
+        assert 'data-proposal="confirm"' in chat_js
+        assert "resolveChatWineProposal(proposalButton)" in chat_js
+
     @patch("app.load_options")
     def test_settings_show_instructions_and_context(self, mock_opts, client):
         mock_opts.return_value = self.AI_OPTS
