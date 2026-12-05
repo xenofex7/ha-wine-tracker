@@ -1334,6 +1334,21 @@ def api_timeline():
     return jsonify(ok=True, entries=entries)
 
 
+DRINK_STATUSES = ("past", "last", "in", "future")
+
+
+def drink_window_status(drink_from, drink_until, year):
+    """Classify a drinking window like dwStatus() in filter-advanced.js."""
+    start, end = _chat_int(drink_from), _chat_int(drink_until)
+    if not end:
+        return "future" if start and start > year else None
+    if end < year:
+        return "past"
+    if end == year:
+        return "last"
+    return "future" if start and start > year else "in"
+
+
 @app.route("/stats")
 def stats_page():
     db = get_db()
@@ -1408,6 +1423,24 @@ def stats_page():
     recent = [dict(r) for r in db.execute(
         "SELECT id, name, year, type, added FROM wines ORDER BY id DESC LIMIT 3"
     ).fetchall()]
+
+    # Drinking status of the bottles in stock
+    stock_wines = [dict(r) for r in db.execute(
+        "SELECT id, name, year, type, quantity, drink_from, drink_until FROM wines "
+        "WHERE quantity > 0 ORDER BY name"
+    ).fetchall()]
+    status_bottles = dict.fromkeys(DRINK_STATUSES, 0)
+    wines_by_status = {status: [] for status in DRINK_STATUSES}
+    for w in stock_wines:
+        w["status"] = drink_window_status(w["drink_from"], w["drink_until"], current_year)
+        if w["status"]:
+            status_bottles[w["status"]] += w["quantity"]
+            wines_by_status[w["status"]].append(
+                {"n": w["name"], "y": w["year"], "q": w["quantity"], "id": w["id"]})
+    open_first = sorted(
+        (w for w in stock_wines if w["status"] in ("past", "last", "in")),
+        key=lambda w: int(w["drink_until"]),
+    )[:5]
 
     # Drink window chart - bottles per year, stacked by type
     dw_wines = [dict(r) for r in db.execute(
@@ -1534,6 +1567,10 @@ def stats_page():
         best_rated=best_rated,
         avg_age=avg_age["avg_age"] if avg_age else None,
         recent=recent,
+        drink_statuses=DRINK_STATUSES,
+        status_bottles=status_bottles,
+        wines_by_status=wines_by_status,
+        open_first=open_first,
         dw_chart=dw_chart,
         dw_type_order=dw_type_order,
         dw_wine_names=dw_wine_names,

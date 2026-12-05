@@ -208,6 +208,11 @@ Named special cases remain: lightbox image `0 0 40px .6`, sommelier drawer `4px 
 - Table: TH `.75rem/600` uppercase `--muted`, row hover accent tint 8%, responsive column hiding (900/700/500).
 - Empty state: centered, icon 4rem, logo 96px opacity .5 - one class for all pages.
 
+### Statistics
+
+- **Scope:** every figure counts wines in stock only (`quantity > 0`). Wines at 0 keep their history but stay out of the numbers.
+- **Drinking status:** segmented bar h22, r6, 2px gap, segments sized by bottles in the order past `--danger`, last chance `--warning`, in window `--success`, not yet `--muted` (each >= 3:1 on `--surface` and `--bg` in all 14 sets). The legend below repeats every status with its bottle count as text; bottles without a drink window get an outlined dot and stay out of the bar. The status logic is shared with the cellar filter (`drink_window_status()` in `app.py`, `dwStatus()` in `filter-advanced.js`). "Open first" lists the 5 wines whose window ends earliest, with the status dot in the rank slot and the end year on the right.
+
 ## Responsive
 
 Breakpoints (max-width, current = target): **500** phone condensing + fullscreen settings modal - **600** bottom tab bar, FAB offset, 2-column grid, fullscreen complex modals - **700** table trim 2 / min-width 700 wide modals - **768** chat sidebar as overlay - **800** nav collapse - **900** table trim 1. `100dvh` is the target value for fullscreen heights (migrate vh leftovers). JS breakpoints must match the CSS values (600/768).

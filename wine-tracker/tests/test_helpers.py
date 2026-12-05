@@ -208,6 +208,27 @@ class TestThousands:
         assert wine_app.thousands_filter(12500) == "12,500"
 
 
+# ── drink_window_status() ─────────────────────────────────────────────────────
+
+class TestDrinkWindowStatus:
+    @pytest.mark.parametrize("drink_from, drink_until, expected", [
+        (2015, 2025, "past"),
+        (2020, 2026, "last"),
+        (None, 2026, "last"),
+        (2020, 2030, "in"),
+        (2026, 2030, "in"),
+        (None, 2030, "in"),
+        ("2020", "2030", "in"),
+        (2028, 2035, "future"),
+        (2028, None, "future"),
+        (2020, None, None),
+        (None, None, None),
+        ("", "", None),
+    ])
+    def test_status(self, drink_from, drink_until, expected):
+        assert wine_app.drink_window_status(drink_from, drink_until, 2026) == expected
+
+
 # ── translate_wine_type() ─────────────────────────────────────────────────────
 
 class TestTranslateWineType:

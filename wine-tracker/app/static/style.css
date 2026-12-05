@@ -1785,6 +1785,19 @@ html[data-theme="homeassistant"]:not(.light) .toggle-slider { background: #76767
   width: 50px; text-align: right; flex-shrink: 0;
 }
 
+/* ── Stats: Drinking Status ──────────────────────────────────────────────── */
+.status-bar {
+  display: flex; gap: 2px; height: 22px;
+  border-radius: 6px; overflow: hidden; margin-bottom: 1rem;
+}
+.status-seg { min-width: 6px; }
+.status-past { background: var(--danger); }
+.status-last { background: var(--warning); }
+.status-in { background: var(--success); }
+.status-future { background: var(--muted); }
+.status-none { box-shadow: inset 0 0 0 2px var(--muted); }
+.rank .donut-dot { display: block; margin: 0 auto; }
+
 /* ── Stats: Drink Window Chart ───────────────────────────────────────────── */
 .dw-chart-card { grid-column: 1 / -1; }
 .stat-subtitle { color: var(--muted); font-size: .85rem; margin: .4rem 0 .75rem 1.1rem; }
@@ -1888,7 +1901,8 @@ html[data-theme="homeassistant"]:not(.light) .toggle-slider { background: #76767
 /* Hover feedback on interactive chart elements */
 .chart-hover { cursor: pointer; }
 @media (hover: hover) {
-  .dw-bar-seg.chart-hover:hover { filter: brightness(1.2); }
+  .dw-bar-seg.chart-hover:hover,
+  .status-seg.chart-hover:hover { filter: brightness(1.2); }
 }
 @media (hover: hover) {
   .bar-item.chart-hover:hover .bar-fill { filter: brightness(1.2); }
@@ -1927,6 +1941,7 @@ html[data-theme="homeassistant"]:not(.light) .toggle-slider { background: #76767
 .wine-list-item .stars { color: var(--gold); font-size: .85rem; flex-shrink: 0; }
 .wine-list-item .stars .lucide { font-size: .95rem; }
 .wine-list-item .wine-price { color: var(--gold); font-size: .85rem; font-weight: 700; flex-shrink: 0; }
+.wine-list-item .wine-meta { font-size: .85rem; font-weight: 700; flex-shrink: 0; }
 a.wine-list-link { text-decoration: none; color: inherit; transition: background .15s; }
 @media (hover: hover) {
   a.wine-list-link:hover { background: color-mix(in srgb, var(--accent) 10%, transparent); }

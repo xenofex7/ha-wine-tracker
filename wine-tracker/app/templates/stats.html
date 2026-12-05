@@ -179,6 +179,64 @@
 </div>
 
 
+<!-- ═══════ DRINKING STATUS ═══════ -->
+{% set status_total = status_bottles.values()|sum %}
+{% if status_total %}
+<div class="stat-grid">
+  <div class="stat-card">
+    <h2><i class="lucide lucide-hourglass"></i> {{ t.stat_drink_status }}</h2>
+    <div class="stat-body">
+      <div class="status-bar">
+        {% for status in drink_statuses %}
+        {% if status_bottles[status] %}
+        <div class="status-seg status-{{ status }} chart-hover" data-chart="status" data-key="{{ status }}"
+             style="flex-grow: {{ status_bottles[status] }}"></div>
+        {% endif %}
+        {% endfor %}
+      </div>
+      <div class="donut-legend">
+        {% for status in drink_statuses %}
+        <div class="donut-legend-item chart-hover" data-chart="status" data-key="{{ status }}">
+          <span class="donut-dot status-{{ status }}"></span>
+          <span class="donut-legend-label">{{ t['filter_dw_status_' ~ status] }}</span>
+          <span class="donut-legend-value">{{ status_bottles[status] }}</span>
+        </div>
+        {% endfor %}
+        {% if total_bottles > status_total %}
+        <div class="donut-legend-item">
+          <span class="donut-dot status-none"></span>
+          <span class="donut-legend-label">{{ t.stat_no_drink_window }}</span>
+          <span class="donut-legend-value">{{ total_bottles - status_total }}</span>
+        </div>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+
+  {% if open_first %}
+  <div class="stat-card">
+    <h2><i class="lucide lucide-clock"></i> {{ t.stat_open_first }}</h2>
+    <div class="stat-body">
+      <div class="wine-list">
+        {% for w in open_first %}
+        <a href="#" onclick="openWineById({{ w['id'] }}); return false;" class="wine-list-item wine-list-link">
+          {% if w['type'] %}<span class="type-corner type-{{ w['type']|lower|replace('é','e')|replace('ö','oe') }}"></span>{% endif %}
+          <div class="rank"><span class="donut-dot status-{{ w['status'] }}"></span></div>
+          <div class="wine-info">
+            <div class="wine-name">{{ w['name'] }}</div>
+            <div class="wine-detail">{% if w['year'] %}{{ w['year'] }} · {% endif %}{{ t['filter_dw_status_' ~ w['status']] }}</div>
+          </div>
+          <div class="wine-meta">{{ t.stat_drink_until.replace('{}', w['drink_until']|string) }}</div>
+        </a>
+        {% endfor %}
+      </div>
+    </div>
+  </div>
+  {% endif %}
+</div>
+{% endif %}
+
+
 <!-- ═══════ DRINK WINDOW CHART ═══════ -->
 {% if dw_chart %}
 {% set type_colors = {
@@ -425,7 +483,8 @@
 var WINE_DATA = {
   byType: {{ wines_by_type | tojson }},
   byRegion: {{ wines_by_region | tojson }},
-  byDW: {{ dw_wine_names | tojson }}
+  byDW: {{ dw_wine_names | tojson }},
+  byStatus: {{ wines_by_status | tojson }}
 };
 var WINE_TYPE_NAMES = {{ type_translations | tojson }};
 var TOOLTIP_MORE = {{ t.stat_tooltip_more | tojson }};
@@ -461,6 +520,7 @@ function isTap(e) {
     var key = el.dataset.key;
     if (chart === 'type') return { title: WINE_TYPE_NAMES[key] || key, wines: WINE_DATA.byType[key] || [] };
     if (chart === 'region') return { title: key, wines: WINE_DATA.byRegion[key] || [] };
+    if (chart === 'status') return { title: T['filter_dw_status_' + key], wines: WINE_DATA.byStatus[key] };
     if (chart === 'dw') {
       var yr = el.dataset.year;
       var dwYear = WINE_DATA.byDW[yr] || {};

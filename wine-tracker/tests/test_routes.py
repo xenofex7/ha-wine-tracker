@@ -8,6 +8,7 @@ import os
 import re
 import sys
 
+from datetime import datetime
 from unittest.mock import patch
 
 import pytest
@@ -700,6 +701,53 @@ class TestStatsPage:
         assert html.count('class="stock-hover-target"') == 6
         labels = html.split('class="stock-chart-labels"', 1)[1].split("</div>", 1)[0]
         assert re.findall(r'left: ([\d.]+)%', labels) == ["10.0", "27.5", "45.0", "62.5", "80.0", "97.5"]
+
+    def _add_drink_window_wines(self, client):
+        year = datetime.now().year
+        wines = [
+            ("Future", 4, year + 2, year + 8),
+            ("Ready", 3, year - 3, year + 5),
+            ("Last chance", 1, year - 5, year),
+            ("Overdue", 2, year - 9, year - 1),
+            ("Unknown", 5, "", ""),
+        ]
+        for name, quantity, drink_from, drink_until in wines:
+            client.post("/add", data={
+                "name": name, "quantity": str(quantity),
+                "drink_from": str(drink_from), "drink_until": str(drink_until),
+            }, headers=AJAX)
+        return year
+
+    def test_stats_drinking_status_counts_bottles(self, client):
+        self._add_drink_window_wines(client)
+        card = _stat_card(client.get("/stats").data.decode(), "Flaschen nach Trinkreife")
+        counts = dict(re.findall(
+            r'donut-legend-label">([^<]+)</span>\s*<span class="donut-legend-value">(\d+)<', card))
+        assert counts == {
+            "Vorbei": "2", "Letzte Chance": "1", "Im Fenster": "3", "Noch nicht": "4",
+            "Ohne Trinkfenster": "5",
+        }
+        assert re.findall(r'status-seg status-(\w+)', card) == ["past", "last", "in", "future"]
+
+    def test_stats_drinking_status_hidden_without_drink_windows(self, client):
+        client.post("/add", data={"name": "Unknown", "quantity": "5"}, headers=AJAX)
+        html = client.get("/stats").data.decode()
+        assert 'class="status-bar"' not in html
+        assert 'class="wine-meta"' not in html
+
+    def test_stats_open_first_lists_the_earliest_window_ends(self, client):
+        year = self._add_drink_window_wines(client)
+        card = _stat_card(client.get("/stats").data.decode(), "Zuerst öffnen")
+        assert re.findall(r'wine-name">([^<]+)<', card) == ["Overdue", "Last chance", "Ready"]
+        assert f"bis {year - 1}" in card
+        assert "Future" not in card
+
+    def test_stats_drinking_status_tooltip_lists_the_wines(self, client):
+        self._add_drink_window_wines(client)
+        html = client.get("/stats").data.decode()
+        by_status = json.loads(re.search(r"byStatus: (\{.*\})", html).group(1))
+        assert [w["n"] for w in by_status["past"]] == ["Overdue"]
+        assert [w["n"] for w in by_status["future"]] == ["Future"]
 
     def test_stats_chart_taps_do_not_block_scrolling(self, client, sample_wine):
         html = client.get("/stats").data.decode()
