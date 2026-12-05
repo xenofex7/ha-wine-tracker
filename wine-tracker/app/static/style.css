@@ -1815,10 +1815,9 @@ html[data-theme="homeassistant"]:not(.light) .toggle-slider { background: #76767
   border-radius: 4px 4px 0 0; overflow: hidden;
 }
 .dw-bar-seg { min-height: 2px; transition: height .4s ease; }
+.dw-bar-total { font-size: .7rem; font-weight: 600; text-align: center; padding-bottom: 2px; }
 .dw-bar-label { font-size: .7rem; color: var(--muted); margin-top: 6px; white-space: nowrap; }
-/* >10 years: always short */
-.dw-yr-full { display: none; }
-/* 6-10 years: full on desktop, short on mobile */
+/* More than 5 columns: full years on desktop, short on mobile */
 .dw-yr-short-mobile { display: none; }
 @media (max-width: 600px) {
   .dw-yr-full-mobile { display: none; }

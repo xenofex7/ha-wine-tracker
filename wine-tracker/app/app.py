@@ -1335,6 +1335,7 @@ def api_timeline():
 
 
 DRINK_STATUSES = ("past", "last", "in", "future")
+DW_CHART_COLUMNS = 11
 
 
 def drink_window_status(drink_from, drink_until, year):
@@ -1442,36 +1443,27 @@ def stats_page():
         key=lambda w: int(w["drink_until"]),
     )[:5]
 
-    # Drink window chart - bottles per year, stacked by type
-    dw_wines = [dict(r) for r in db.execute(
-        "SELECT id, name, year, type, quantity, drink_from, drink_until FROM wines "
-        "WHERE drink_until IS NOT NULL AND drink_until != '' AND quantity > 0"
-    ).fetchall()]
-    dw_by_year = defaultdict(lambda: defaultdict(int))
-    dw_names_by_year = defaultdict(lambda: defaultdict(list))
-    dw_types = set()
-    for w in dw_wines:
-        try:
-            until = int(w["drink_until"])
-            frm = int(w["drink_from"]) if w.get("drink_from") else until
-            t = w["type"] or "Anderes"
-            dw_types.add(t)
-            entry = {"n": w["name"], "y": w.get("year"), "q": w["quantity"], "id": w["id"]}
-            for yr in range(frm, until + 1):
-                dw_by_year[yr][t] += w["quantity"]
-                dw_names_by_year[yr][t].append(entry)
-        except (ValueError, TypeError):
-            pass
-    if dw_by_year:
-        dw_chart = [{"year": yr, "counts": dict(dw_by_year[yr])}
-                    for yr in range(min(dw_by_year), max(dw_by_year) + 1)]
-        dw_type_order = sorted(dw_types)
-        dw_wine_names = {str(yr): {t: wl for t, wl in types.items()}
-                         for yr, types in dw_names_by_year.items()}
-    else:
-        dw_chart = []
-        dw_type_order = []
-        dw_wine_names = {}
+    # Drink window chart - bottles per year from now on, stacked by type
+    dw_wines = [w for w in stock_wines if w["status"] != "past" and _chat_int(w["drink_until"])]
+    dw_chart = []
+    dw_wine_names = {}
+    if dw_wines:
+        years = list(range(current_year, max(int(w["drink_until"]) for w in dw_wines) + 1))
+        columns = [(str(y), y, y) for y in years[:DW_CHART_COLUMNS]]
+        if len(years) > DW_CHART_COLUMNS:
+            columns[-1] = (f"{years[DW_CHART_COLUMNS - 1]}+", years[DW_CHART_COLUMNS - 1], years[-1])
+        for label, first, last in columns:
+            counts = defaultdict(int)
+            names = defaultdict(list)
+            for w in dw_wines:
+                drinkable_from = _chat_int(w["drink_from"]) or current_year
+                if drinkable_from <= last and int(w["drink_until"]) >= first:
+                    t = w["type"] or "Anderes"
+                    counts[t] += w["quantity"]
+                    names[t].append({"n": w["name"], "y": w["year"], "q": w["quantity"], "id": w["id"]})
+            dw_chart.append({"year": label, "counts": dict(counts), "total": sum(counts.values())})
+            dw_wine_names[label] = dict(names)
+    dw_type_order = sorted({w["type"] or "Anderes" for w in dw_wines})
 
     # Stock history - last 6 months
     today = date.today()
@@ -1578,7 +1570,6 @@ def stats_page():
         wines_by_type=wines_by_type,
         wines_by_region=wines_by_region,
         type_translations=type_translations,
-        current_year=current_year,
     )
 
 

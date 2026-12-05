@@ -250,20 +250,16 @@
     <h2><i class="lucide lucide-calendar-range"></i> {{ t.stat_drink_windows }}</h2>
     <div class="stat-body">
       <p class="stat-subtitle">{{ t.stat_dw_subtitle }}</p>
-      {% set ns = namespace(max_total=0) %}
-      {% for item in dw_chart %}
-        {% set row_total = item.counts.values() | sum %}
-        {% if row_total > ns.max_total %}{% set ns.max_total = row_total %}{% endif %}
-      {% endfor %}
-      {% set short_desktop = dw_chart | length > 10 %}
+      {% set max_total = dw_chart|map(attribute='total')|max %}
       {% set short_mobile = dw_chart | length > 5 %}
       <div class="dw-chart">
         {% for item in dw_chart %}
-        <div class="dw-bar-col{% if item.year == current_year %} dw-current{% endif %}">
+        <div class="dw-bar-col{% if loop.first %} dw-current{% endif %}">
           <div class="dw-bar-stack">
+            {% if item.total %}<div class="dw-bar-total">{{ item.total }}</div>{% endif %}
             {% for type_name in dw_type_order %}
             {% if item.counts.get(type_name, 0) > 0 %}
-            {% set h = (item.counts[type_name] / ns.max_total * 100) | round %}
+            {% set h = (item.counts[type_name] / max_total * 88) | round %}
             <div class="dw-bar-seg chart-hover"
                  data-chart="dw" data-year="{{ item.year }}" data-key="{{ type_name }}"
                  style="height:{{ h }}%; background:{{ type_colors.get(type_name, 'var(--wine-anderes)') }}">
@@ -272,11 +268,8 @@
             {% endfor %}
           </div>
           <div class="dw-bar-label">
-            {% if short_desktop %}
-            <span class="dw-yr-short">{{ item.year % 100 }}</span>
-            <span class="dw-yr-full">{{ item.year }}</span>
-            {% elif short_mobile %}
-            <span class="dw-yr-short-mobile">{{ item.year % 100 }}</span>
+            {% if short_mobile %}
+            <span class="dw-yr-short-mobile">{{ item.year[2:] }}</span>
             <span class="dw-yr-full-mobile">{{ item.year }}</span>
             {% else %}
             {{ item.year }}

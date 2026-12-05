@@ -749,6 +749,56 @@ class TestStatsPage:
         assert [w["n"] for w in by_status["past"]] == ["Overdue"]
         assert [w["n"] for w in by_status["future"]] == ["Future"]
 
+    def _drink_window_columns(self, client):
+        html = client.get("/stats").data.decode()
+        chart = html.split('class="dw-chart"', 1)[1].split('class="dw-legend"', 1)[0]
+        columns = []
+        for column in chart.split('class="dw-bar-col')[1:]:
+            label = re.search(r'dw-bar-label">\s*(?:<span[^>]*>[^<]*</span>\s*<span[^>]*>)?([^<\s]+)', column).group(1)
+            total = re.search(r'dw-bar-total">(\d+)<', column)
+            columns.append((label, int(total.group(1)) if total else 0))
+        return columns
+
+    def test_stats_drink_window_chart_starts_in_the_current_year(self, client):
+        year = datetime.now().year
+        client.post("/add", data={
+            "name": "Open window", "quantity": "2",
+            "drink_from": str(year - 5), "drink_until": str(year + 2),
+        }, headers=AJAX)
+        client.post("/add", data={
+            "name": "No start", "quantity": "1", "drink_until": str(year + 1),
+        }, headers=AJAX)
+        client.post("/add", data={
+            "name": "Overdue", "quantity": "4",
+            "drink_from": str(year - 9), "drink_until": str(year - 1),
+        }, headers=AJAX)
+        assert self._drink_window_columns(client) == [
+            (str(year), 3), (str(year + 1), 3), (str(year + 2), 2),
+        ]
+
+    def test_stats_drink_window_chart_collects_late_years_in_one_column(self, client):
+        year = datetime.now().year
+        client.post("/add", data={
+            "name": "Long keeper", "quantity": "2",
+            "drink_from": str(year), "drink_until": str(year + 20),
+        }, headers=AJAX)
+        client.post("/add", data={
+            "name": "Late starter", "quantity": "3",
+            "drink_from": str(year + 15), "drink_until": str(year + 18),
+        }, headers=AJAX)
+        columns = self._drink_window_columns(client)
+        assert len(columns) == 11
+        assert columns[0] == (str(year), 2)
+        assert columns[9] == (str(year + 9), 2)
+        assert columns[10] == (f"{year + 10}+", 5)
+
+    def test_stats_drink_window_chart_hidden_when_every_window_is_over(self, client):
+        year = datetime.now().year
+        client.post("/add", data={
+            "name": "Overdue", "quantity": "4", "drink_until": str(year - 1),
+        }, headers=AJAX)
+        assert 'class="dw-chart"' not in client.get("/stats").data.decode()
+
     def test_stats_chart_taps_do_not_block_scrolling(self, client, sample_wine):
         html = client.get("/stats").data.decode()
         assert "passive: false" not in html
