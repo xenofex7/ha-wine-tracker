@@ -200,9 +200,9 @@
 {% set sc_range = [sc_max - sc_min, 1]|max %}
 {% set sc_pad_top = (sc_range * 0.15)|round|int %}
 {% set sc_pad_bot = (sc_range * 0.1)|round|int %}
-{% set y_max = sc_max + sc_pad_top %}
 {% set y_min = [sc_min - sc_pad_bot, 0]|max %}
-{% set y_range = [y_max - y_min, 1]|max %}
+{% set y_range = (([sc_max + sc_pad_top - y_min, 1]|max) / 4)|round(0, 'ceil')|int * 4 %}
+{% set y_max = y_min + y_range %}
 {% set sc_step = 525 / (stock_chart|length - 1) %}
 <div class="stat-grid">
   <div class="stat-card stock-chart-card">
@@ -238,8 +238,7 @@
           {% for i in range(5) %}
           {% set gy = 20 + i * 55 %}
           <line x1="45" y1="{{ gy }}" x2="585" y2="{{ gy }}" stroke="var(--border)" stroke-width="0.5" stroke-dasharray="4,4"/>
-          {% set label_val = (y_max - (i / 4) * y_range)|round|int %}
-          <text x="40" y="{{ gy + 4 }}" text-anchor="end" fill="var(--muted)" font-size="11">{{ label_val }}</text>
+          <text x="40" y="{{ gy }}" text-anchor="end" dominant-baseline="central" fill="var(--muted)" font-size="11">{{ y_max - i * y_range // 4 }}</text>
           {% endfor %}
           <!-- Area fill + line (smoothed via JS) -->
           <path class="stock-area-path" fill="url(#stockGrad)" d=""/>

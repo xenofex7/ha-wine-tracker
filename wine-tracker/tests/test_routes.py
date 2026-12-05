@@ -901,6 +901,16 @@ class TestStatsPage:
     def test_stats_missing_details_hidden_when_everything_is_filled_in(self, client, sample_wine):
         assert 'class="missing-item"' not in client.get("/stats").data.decode()
 
+    def test_stats_stock_chart_axis_has_evenly_spaced_whole_numbers(self, client):
+        resp = client.post("/add", data={"name": "Cellar", "quantity": "5"}, headers=AJAX)
+        client.post(f"/edit/{json.loads(resp.data)['wine']['id']}", data={"name": "Cellar", "quantity": "3"}, headers=AJAX)
+        html = client.get("/stats").data.decode()
+        chart = html.split('class="stock-chart-svg"', 1)[1].split("</svg>", 1)[0]
+        labels = [int(value) for value in re.findall(r"<text[^>]*>(\d+)</text>", chart)]
+
+        assert labels == [4, 3, 2, 1, 0]
+        assert 'data-stock="3"' in chart
+
     def test_stats_chart_taps_do_not_block_scrolling(self, client, sample_wine):
         html = client.get("/stats").data.decode()
         assert "passive: false" not in html

@@ -1837,6 +1837,9 @@ html[data-theme="homeassistant"]:not(.light) .toggle-slider { background: #76767
   width: 100%; height: auto; display: block;
   aspect-ratio: 600 / 260;
 }
+@media (max-width: 600px) {
+  .stock-chart-svg text { font-size: 20px; }
+}
 .stock-dot { transition: r .15s ease; }
 .stock-hover-target { cursor: pointer; }
 @media (hover: hover) {
