@@ -84,6 +84,26 @@
 </div>
 
 
+<!-- ═══════ ORIGIN MAP ═══════ -->
+{% if map_points %}
+<div class="map-card">
+  <h2><i class="lucide lucide-earth"></i> {{ t.stat_wine_origin }}</h2>
+  <div class="globe-wrap">
+    <canvas id="globeCanvas"></canvas>
+    <div class="globe-legend">
+      {% for p in map_points|sort(attribute='region')|sort(attribute='qty', reverse=True) %}
+      <div class="globe-legend-item">
+        <span class="globe-legend-dot"></span>
+        <span>{{ p.region }}</span>
+        <span class="globe-legend-qty">{{ p.qty }}</span>
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+</div>
+{% endif %}
+
+
 <!-- ═══════ DRINKING STATUS ═══════ -->
 {% set status_total = status_bottles.values()|sum %}
 {% if status_total %}
@@ -472,26 +492,6 @@
           {% endfor %}
         </div>
       </details>
-      {% endfor %}
-    </div>
-  </div>
-</div>
-{% endif %}
-
-
-<!-- ═══════ ORIGIN MAP ═══════ -->
-{% if map_points %}
-<div class="map-card">
-  <h2><i class="lucide lucide-earth"></i> {{ t.stat_wine_origin }}</h2>
-  <div class="globe-wrap">
-    <canvas id="globeCanvas"></canvas>
-    <div class="globe-legend">
-      {% for p in map_points|sort(attribute='region')|sort(attribute='qty', reverse=True) %}
-      <div class="globe-legend-item">
-        <span class="globe-legend-dot"></span>
-        <span>{{ p.region }}</span>
-        <span class="globe-legend-qty">{{ p.qty }}</span>
-      </div>
       {% endfor %}
     </div>
   </div>

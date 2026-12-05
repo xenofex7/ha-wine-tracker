@@ -577,8 +577,9 @@ class TestStatsPage:
     def test_stats_sections_follow_the_reading_order(self, client, sample_wine):
         client.post("/add", data={"name": "Bare", "quantity": "2"}, headers=AJAX)
         html = client.get("/stats").data.decode()
-        markers = ['class="highlights"', 'class="status-bar"', 'class="dw-chart"', 'class="stock-chart-svg"',
-                   'class="stat-card donut-card"', 'class="bar-list"', 'class="missing-item"', 'id="globeCanvas"']
+        markers = ['class="highlights"', 'id="globeCanvas"', 'class="status-bar"', 'class="dw-chart"',
+                   'class="stock-chart-svg"', 'class="stat-card donut-card"', 'class="bar-list"',
+                   'class="missing-item"']
         positions = [html.index(marker) for marker in markers]
         assert positions == sorted(positions)
 
@@ -724,7 +725,7 @@ class TestStatsPage:
         client.post("/add", data={"name": "Gift", "quantity": "2"}, headers=AJAX)
         html = client.get("/stats").data.decode()
 
-        tiles = html.split('class="highlights"', 1)[1].split('class="stat-grid"', 1)[0]
+        tiles = html.split('class="highlights"', 1)[1].split('class="stat-card', 1)[0]
         assert '<div class="note">4 von 6 Flaschen mit Preis</div>' in tiles
         prices = _stat_card(html, "Preisübersicht")
         assert "4 von 6 Flaschen mit Preis" in prices
