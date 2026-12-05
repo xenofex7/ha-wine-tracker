@@ -1300,11 +1300,44 @@ class TestChatPage:
         stored = chat_js[chat_js.find("function appendStoredChatWineAction("):]
         stored = stored[:stored.find("\n}")]
 
-        assert "if (msg.wine_action) appendStoredChatWineAction(msg);" in load
-        assert "appendChatWineProposal(stored.proposal, msg.id)" in stored
+        render = chat_js[chat_js.find("function renderChatMessages("):]
+        render = render[:render.find("\n}")]
+
+        assert "renderChatMessages(data.messages || [], false);" in load
+        assert "if (msg.wine_action) appendStoredChatWineAction(msg, unrecorded);" in render
+        assert "appendChatWineProposal(stored.proposal, msg.id, unrecorded ? msg : null)" in stored
         assert "chatWineActionHtml(stored.result)" in stored
         assert "chatProposalDismissedHtml()" in stored
         assert "chatProposalFailedHtml()" in stored
+
+    def test_unrecorded_chat_is_kept_for_the_tab_only(self, client):
+        """Without recording the conversation lives in sessionStorage: it
+        survives a reload or a page change, ends with the tab and never
+        reaches the preferences synced to the server."""
+        chat_js = client.get("/static/chat.js").data.decode()
+
+        def function_body(name):
+            start = chat_js.find(f"function {name}(")
+            assert start != -1, f"{name} not found"
+            return chat_js[start:chat_js.find("\n}", start)]
+
+        assert "sessionStorage.setItem(CHAT_UNRECORDED_KEY, JSON.stringify(_chatUnrecorded));" in function_body("saveUnrecordedChat")
+        assert "localStorage.setItem" not in chat_js
+        assert "renderChatMessages(_chatUnrecorded, true);" in function_body("restoreUnrecordedChat")
+        assert "sessionStorage.removeItem(CHAT_UNRECORDED_KEY);" in function_body("forgetUnrecordedChat")
+        assert "forgetUnrecordedChat();" in function_body("startNewChatSession")
+        assert "forgetUnrecordedChat();" in function_body("loadChatSession")
+        assert "var unrecordedReply = chatRecOn ? null : rememberUnrecordedExchange(text, data);" in function_body("sendChatMessage")
+        boot = chat_js[chat_js.rfind("(function() {"):]
+        assert boot.index("forgetUnrecordedChat();") < boot.index("loadMostRecentSession();") < boot.index("restoreUnrecordedChat();")
+
+    def test_unrecorded_change_cards_keep_their_outcome(self, client):
+        chat_js = client.get("/static/chat.js").data.decode()
+        resolve = chat_js[chat_js.find("function resolveChatWineProposal("):]
+        resolve = resolve[:resolve.find("\n}")]
+
+        assert "keepUnrecordedOutcome(card, {state: 'dismissed'});" in resolve
+        assert "keepUnrecordedOutcome(card, data.ok ? {state: 'done', result: data.wine_action} : {state: 'failed'});" in resolve
 
     def test_wine_changes_wait_for_the_confirm_button(self, client):
         """The chat only renders a proposal; the action endpoint is reached
@@ -1318,7 +1351,7 @@ class TestChatPage:
         post = chat_js[chat_js.find("function postChatWineAction("):]
         post = post[:post.find("\n}")]
 
-        assert "appendChatWineProposal(data.wine_proposal, data.message_id)" in send
+        assert "appendChatWineProposal(data.wine_proposal, data.message_id, unrecordedReply)" in send
         assert "data.wine_proposal_error" in send
         assert "postChatWineAction(" not in send
         assert chat_js.count("/api/chat/action") == 1

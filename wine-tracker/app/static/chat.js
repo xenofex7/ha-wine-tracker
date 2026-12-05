@@ -1,6 +1,8 @@
 var _chatSessionId = null;
 var _chatSending = false;
 var _chatHistory = [];
+var _chatUnrecorded = [];
+var CHAT_UNRECORDED_KEY = 'chatUnrecorded';
 var _chatImageFile = null;
 var _sommelierWines = [];
 var CHAT_SUGGESTIONS = ['chat_suggest_dinner', 'chat_suggest_drink_soon', 'chat_suggest_gaps'];
@@ -17,6 +19,29 @@ function renderMarkdown(text) {
 
 function _isChatRecordingEnabled() {
   return localStorage.getItem('chatRecording') !== '0';
+}
+
+function saveUnrecordedChat() {
+  sessionStorage.setItem(CHAT_UNRECORDED_KEY, JSON.stringify(_chatUnrecorded));
+}
+
+function forgetUnrecordedChat() {
+  _chatUnrecorded = [];
+  sessionStorage.removeItem(CHAT_UNRECORDED_KEY);
+}
+
+function rememberUnrecordedExchange(text, data) {
+  var reply = {role: 'assistant', content: data.response};
+  if (data.wine_proposal) reply.wine_action = {state: 'pending', proposal: data.wine_proposal};
+  if (data.wine_proposal_error) reply.wine_action = {state: 'failed'};
+  _chatUnrecorded.push({role: 'user', content: text}, reply);
+  saveUnrecordedChat();
+  return reply;
+}
+
+function restoreUnrecordedChat() {
+  _chatUnrecorded = JSON.parse(sessionStorage.getItem(CHAT_UNRECORDED_KEY) || '[]');
+  renderChatMessages(_chatUnrecorded, true);
 }
 
 function scrollChatBottom() {
@@ -211,24 +236,28 @@ function loadChatSession(sessionId) {
     .then(function(data) {
       if (!data.ok) return;
       _chatSessionId = sessionId;
+      forgetUnrecordedChat();
       clearChatMessages();
-      if (data.messages && data.messages.length > 0) {
-        data.messages.forEach(function(msg) {
-          _chatHistory.push({role: msg.role, content: msg.content});
-          if (msg.image_path && msg.role === 'user') {
-            appendChatMessage(msg.role, '<img class="chat-msg-thumb" src="' + INGRESS + '/uploads/' + encodeURI(msg.image_path) + '" alt="">\n' + escapeHtml(msg.content), true);
-          } else if (msg.content) {
-            appendChatMessage(msg.role, msg.content);
-          }
-          if (msg.wine_action) appendStoredChatWineAction(msg);
-        });
-      }
+      renderChatMessages(data.messages || [], false);
       onChatSessionChanged();
     });
 }
 
+function renderChatMessages(messages, unrecorded) {
+  messages.forEach(function(msg) {
+    _chatHistory.push({role: msg.role, content: msg.content});
+    if (msg.image_path && msg.role === 'user') {
+      appendChatMessage(msg.role, '<img class="chat-msg-thumb" src="' + INGRESS + '/uploads/' + encodeURI(msg.image_path) + '" alt="">\n' + escapeHtml(msg.content), true);
+    } else if (msg.content) {
+      appendChatMessage(msg.role, msg.content);
+    }
+    if (msg.wine_action) appendStoredChatWineAction(msg, unrecorded);
+  });
+}
+
 function startNewChatSession() {
   _chatSessionId = null;
+  forgetUnrecordedChat();
   clearChatMessages();
   document.getElementById('chatInput').focus();
   onChatSessionChanged();
@@ -339,9 +368,9 @@ function chatProposalDismissedHtml() {
   return '<div class="chat-wine-dismissed">' + escapeHtml(T.chat_proposal_dismissed) + '</div>';
 }
 
-function appendStoredChatWineAction(msg) {
+function appendStoredChatWineAction(msg, unrecorded) {
   var stored = msg.wine_action;
-  if (stored.state === 'pending') appendChatWineProposal(stored.proposal, msg.id);
+  if (stored.state === 'pending') appendChatWineProposal(stored.proposal, msg.id, unrecorded ? msg : null);
   else if (stored.state === 'done') appendChatCard(chatWineActionHtml(stored.result));
   else if (stored.state === 'dismissed') appendChatCard(chatProposalDismissedHtml());
   else appendChatCard(chatProposalFailedHtml());
@@ -355,7 +384,7 @@ function postChatWineAction(payload) {
   }).then(function(r) { return r.json(); });
 }
 
-function appendChatWineProposal(p, messageId) {
+function appendChatWineProposal(p, messageId, unrecordedReply) {
   var html = '<div class="chat-wine-proposal">'
     + '<div class="chat-wine-proposal-title"><i class="lucide ' + CHAT_PROPOSAL_ICONS[p.action] + '"></i> '
     + escapeHtml(T['chat_propose_' + p.action]) + ' <strong>' + chatWineLabel(p) + '</strong></div>'
@@ -372,12 +401,20 @@ function appendChatWineProposal(p, messageId) {
   var card = appendChatCard(html).firstChild;
   card.proposal = p;
   card.messageId = messageId;
+  card.unrecordedReply = unrecordedReply;
+}
+
+function keepUnrecordedOutcome(card, wineAction) {
+  if (!card.unrecordedReply) return;
+  card.unrecordedReply.wine_action = wineAction;
+  saveUnrecordedChat();
 }
 
 function resolveChatWineProposal(button) {
   var card = button.closest('.chat-wine-proposal');
   if (button.dataset.proposal === 'dismiss') {
     if (card.messageId) postChatWineAction({action: 'dismiss', message_id: card.messageId});
+    keepUnrecordedOutcome(card, {state: 'dismissed'});
     card.outerHTML = chatProposalDismissedHtml();
     return;
   }
@@ -388,6 +425,7 @@ function resolveChatWineProposal(button) {
     session_id: _chatSessionId, message_id: card.messageId
   })
     .then(function(data) {
+      keepUnrecordedOutcome(card, data.ok ? {state: 'done', result: data.wine_action} : {state: 'failed'});
       card.outerHTML = data.ok ? chatWineActionHtml(data.wine_action) : chatProposalFailedHtml();
       if (data.ok) loadSommelierWines();
     })
@@ -453,7 +491,8 @@ function sendChatMessage() {
       if (data.session_id && chatRecOn) {
         _chatSessionId = data.session_id;
       }
-      if (data.wine_proposal) appendChatWineProposal(data.wine_proposal, data.message_id);
+      var unrecordedReply = chatRecOn ? null : rememberUnrecordedExchange(text, data);
+      if (data.wine_proposal) appendChatWineProposal(data.wine_proposal, data.message_id, unrecordedReply);
       if (data.wine_proposal_error) appendChatCard(chatProposalFailedHtml());
       loadChatSessionList();
     } else {
@@ -504,7 +543,10 @@ document.getElementById('sommelierWineList').addEventListener('click', function(
   if (requestedSession) {
     loadChatSession(parseInt(requestedSession, 10));
   } else if (_isChatRecordingEnabled()) {
+    forgetUnrecordedChat();
     loadMostRecentSession();
+  } else {
+    restoreUnrecordedChat();
   }
   document.getElementById('chatInput').focus();
 })();
