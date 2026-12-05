@@ -1700,6 +1700,7 @@ html[data-theme="homeassistant"]:not(.light) .toggle-slider { background: #76767
 .highlight-card .label {
   font-size: .8rem; color: var(--muted); margin-top: .25rem;
 }
+.highlight-card .note { font-size: .7rem; color: var(--muted); margin-top: .25rem; }
 
 /* ── Stats: Stat Cards ─────────────────────────────────────────────────────── */
 .stat-grid {

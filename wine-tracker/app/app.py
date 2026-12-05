@@ -1392,7 +1392,7 @@ def stats_page():
 
     # Total value
     value = db.execute(
-        "SELECT SUM(quantity * price) as total_value, AVG(price) as avg_price "
+        "SELECT SUM(quantity * price) as total_value, SUM(quantity) as priced_bottles "
         "FROM wines WHERE price IS NOT NULL AND price > 0 AND quantity > 0"
     ).fetchone()
 

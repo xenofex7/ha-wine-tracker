@@ -702,6 +702,25 @@ class TestStatsPage:
         labels = html.split('class="stock-chart-labels"', 1)[1].split("</div>", 1)[0]
         assert re.findall(r'left: ([\d.]+)%', labels) == ["10.0", "27.5", "45.0", "62.5", "80.0", "97.5"]
 
+    def test_stats_value_names_how_many_bottles_have_a_price(self, client):
+        client.post("/add", data={"name": "Everyday", "quantity": "3", "price": "10"}, headers=AJAX)
+        client.post("/add", data={"name": "Treasure", "quantity": "1", "price": "50"}, headers=AJAX)
+        client.post("/add", data={"name": "Gift", "quantity": "2"}, headers=AJAX)
+        html = client.get("/stats").data.decode()
+
+        tiles = html.split('class="highlights"', 1)[1].split('class="stat-grid"', 1)[0]
+        assert '<div class="note">4 von 6 Flaschen mit Preis</div>' in tiles
+        prices = _stat_card(html, "Preisübersicht")
+        assert "4 von 6 Flaschen mit Preis" in prices
+        assert "CHF 20.00" in prices
+        assert "CHF 30.00" not in prices
+
+    def test_stats_value_has_no_coverage_note_when_every_bottle_has_a_price(self, client):
+        client.post("/add", data={"name": "Everyday", "quantity": "3", "price": "10"}, headers=AJAX)
+        html = client.get("/stats").data.decode()
+        assert 'class="note"' not in html
+        assert "Günstigster Wein" not in _stat_card(html, "Preisübersicht")
+
     def _add_drink_window_wines(self, client):
         year = datetime.now().year
         wines = [

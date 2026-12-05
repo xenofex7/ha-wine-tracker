@@ -71,6 +71,9 @@
     <div class="emoji"><i class="lucide lucide-coins"></i></div>
     <div class="big-number">{{ value['total_value']|thousands }}</div>
     <div class="label">{{ currency }} {{ t.stat_total_value }}</div>
+    {% if value['priced_bottles'] < total_bottles %}
+    <div class="note">{{ t.stat_priced_bottles.format(priced=value['priced_bottles'], total=total_bottles) }}</div>
+    {% endif %}
   </div>
   {% endif %}
 
@@ -318,12 +321,11 @@
   </div>
   {% endif %}
 
-  {% if most_expensive or cheapest %}
+  {% if most_expensive %}
   <div class="stat-card">
     <h2><i class="lucide lucide-banknote"></i> {{ t.stat_price_overview }}</h2>
     <div class="stat-body">
       <div class="wine-list">
-        {% if most_expensive %}
         <a href="#" onclick="openWineById({{ most_expensive['id'] }}); return false;" class="wine-list-item wine-list-link">
           {% if most_expensive['type'] %}<span class="type-corner type-{{ most_expensive['type']|lower|replace('é','e')|replace('ö','oe') }}"></span>{% endif %}
           <div class="rank"><i class="lucide lucide-trending-up"></i></div>
@@ -333,8 +335,7 @@
           </div>
           <div class="wine-price">{{ currency }} {{ "%.2f"|format(most_expensive['price']) }}</div>
         </a>
-        {% endif %}
-        {% if cheapest %}
+        {% if cheapest['id'] != most_expensive['id'] %}
         <a href="#" onclick="openWineById({{ cheapest['id'] }}); return false;" class="wine-list-item wine-list-link">
           {% if cheapest['type'] %}<span class="type-corner type-{{ cheapest['type']|lower|replace('é','e')|replace('ö','oe') }}"></span>{% endif %}
           <div class="rank"><i class="lucide lucide-trending-down"></i></div>
@@ -345,16 +346,14 @@
           <div class="wine-price">{{ currency }} {{ "%.2f"|format(cheapest['price']) }}</div>
         </a>
         {% endif %}
-        {% if value and value['avg_price'] %}
         <div class="wine-list-item">
           <div class="rank">Ø</div>
           <div class="wine-info">
             <div class="wine-name">{{ t.stat_avg_price_label }}</div>
-            <div class="wine-detail">{{ t.stat_across_all }}</div>
+            <div class="wine-detail">{{ t.stat_priced_bottles.format(priced=value['priced_bottles'], total=total_bottles) }}</div>
           </div>
-          <div class="wine-price">{{ currency }} {{ "%.2f"|format(value['avg_price']) }}</div>
+          <div class="wine-price">{{ currency }} {{ "%.2f"|format(value['total_value'] / value['priced_bottles']) }}</div>
         </div>
-        {% endif %}
       </div>
     </div>
   </div>
