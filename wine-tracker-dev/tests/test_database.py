@@ -198,8 +198,26 @@ class TestChatSessionTables:
         conn = sqlite3.connect(wine_app.DB_PATH)
         cols = {row[1] for row in conn.execute("PRAGMA table_info(chat_messages)")}
         conn.close()
-        expected = {"id", "session_id", "role", "content", "timestamp", "image_path"}
+        expected = {"id", "session_id", "role", "content", "timestamp", "image_path", "wine_action"}
         assert expected.issubset(cols)
+
+    def test_wine_action_column_is_added_to_existing_chats(self, app):
+        """A database from before the change cards gains the column and keeps its messages."""
+        conn = sqlite3.connect(wine_app.DB_PATH)
+        conn.execute("ALTER TABLE chat_messages DROP COLUMN wine_action")
+        conn.execute("INSERT INTO chat_sessions (id, title, created, updated) VALUES (1, 'Old', 'x', 'x')")
+        conn.execute(
+            "INSERT INTO chat_messages (session_id, role, content, timestamp) VALUES (1, 'assistant', 'Hallo', 'x')"
+        )
+        conn.commit()
+        conn.close()
+
+        wine_app.init_db()
+
+        conn = sqlite3.connect(wine_app.DB_PATH)
+        rows = conn.execute("SELECT content, wine_action FROM chat_messages").fetchall()
+        conn.close()
+        assert rows == [("Hallo", None)]
 
     def test_cascade_delete(self, app, db):
         """Deleting a chat session should CASCADE delete its messages."""

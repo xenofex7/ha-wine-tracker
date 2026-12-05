@@ -169,29 +169,54 @@ class TestGeocodeRegion:
         assert wine_app.geocode_region("Planet Mars") is None
 
 
-# ── format_date_filter() ──────────────────────────────────────────────────────
+# ── thousands_filter() ────────────────────────────────────────────────────────
 
-class TestFormatDate:
-    def test_empty_value(self, app):
-        with app.app_context():
-            assert wine_app.format_date_filter("") == ""
-            assert wine_app.format_date_filter(None) == ""
-
-    def test_valid_date_german(self, app, monkeypatch):
+class TestThousands:
+    def test_swiss_apostrophe_and_rounding(self, monkeypatch):
         monkeypatch.setattr(wine_app, "LANG", "de")
-        with app.app_context():
-            result = wine_app.format_date_filter("2024-03-15")
-            assert result == "15.03.2024"
+        assert wine_app.thousands_filter(12500) == "12'500"
+        assert wine_app.thousands_filter(1234.56) == "1'235"
+        assert wine_app.thousands_filter(950) == "950"
 
-    def test_valid_date_english(self, app, monkeypatch):
+    def test_separator_follows_the_language(self, monkeypatch):
         monkeypatch.setattr(wine_app, "LANG", "en")
-        with app.app_context():
-            result = wine_app.format_date_filter("2024-03-15")
-            assert result == "03/15/2024"
+        assert wine_app.thousands_filter(12500) == "12,500"
 
-    def test_invalid_date(self, app):
-        with app.app_context():
-            assert wine_app.format_date_filter("not-a-date") == "not-a-date"
+
+# ── drink_window_status() ─────────────────────────────────────────────────────
+
+class TestDrinkWindowStatus:
+    @pytest.mark.parametrize("drink_from, drink_until, expected", [
+        (2015, 2025, "past"),
+        (2020, 2026, "last"),
+        (None, 2026, "last"),
+        (2020, 2030, "in"),
+        (2026, 2030, "in"),
+        (None, 2030, "in"),
+        ("2020", "2030", "in"),
+        (2028, 2035, "future"),
+        (2028, None, "future"),
+        (2020, None, None),
+        (None, None, None),
+        ("", "", None),
+    ])
+    def test_status(self, drink_from, drink_until, expected):
+        assert wine_app.drink_window_status(drink_from, drink_until, 2026) == expected
+
+
+# ── consumption_forecast() ────────────────────────────────────────────────────
+
+class TestConsumptionForecast:
+    def test_rate_and_reach(self):
+        forecast = wine_app.consumption_forecast(consumed=6, days=91.32, stock=30)
+        assert forecast["per_month"] == pytest.approx(2.0)
+        assert forecast["reach_months"] == pytest.approx(15.0)
+
+    def test_needs_60_days_of_history(self):
+        assert wine_app.consumption_forecast(consumed=6, days=59, stock=30) is None
+
+    def test_needs_3_consumed_bottles(self):
+        assert wine_app.consumption_forecast(consumed=2, days=180, stock=30) is None
 
 
 # ── translate_wine_type() ─────────────────────────────────────────────────────

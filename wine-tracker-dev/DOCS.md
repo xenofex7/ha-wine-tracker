@@ -28,7 +28,8 @@ edit or delete wines straight from the chat.
 
 - **Wine cards** with photo, vintage, type, region, grape variety, rating and notes
 - **AI wine label recognition** fills in all fields, including maturity phases, taste profile and food pairings (Anthropic, OpenAI, OpenRouter, Ollama, MiniMax, Mistral)
-- **AI sommelier chat with full cellar CRUD** - ask about your cellar, upload label photos, and add, edit or delete wines from the conversation; sessions persist
+- **AI sommelier on its own page with full cellar CRUD** - chats and the wines in stock in a sidebar; ask about your cellar, upload label photos, and add, edit or delete wines from the conversation, each change shown as a card you confirm before it is saved; sessions persist
+- **Transparent AI context** - Settings > Sommelier shows the full text sent to the AI provider and lets you edit the instructions that shape the answers and choose which wine details are included
 - **Vivino wine search** - search the full catalogue by name (same index as Vivino's own search bar), see ratings and region, and import directly; a digits-only query loads that exact wine by its Vivino ID
 - **Vivino ID management** - view, edit and test Vivino wine links in the edit modal
 - **Reload missing data** - re-analyze wines with incomplete fields via AI or Vivino; with a Vivino ID set, exactly that wine is loaded and the ID is never overwritten
@@ -45,7 +46,7 @@ edit or delete wines straight from the chat.
 - **Purchase price** with configurable currency
 - **Autocomplete** for region, grape variety, purchase source and storage location
 - **Interactive 3D globe** showing your wine regions
-- **Statistics** - donut charts, stock history area chart, total bottles, total liters, value overview and average age
+- **Statistics** for the bottles in stock - drinking status with an "open first" list, drink window chart, stock history with monthly ins and outs and a supply forecast, types and regions, value overview and wines with missing details
 - **Backup and restore** - export the whole cellar as a ZIP (JSON + CSV + images) and import it back with a duplicate preview
 - **7 themes** with dark and light mode
 - **7 languages**: DE, EN, FR, IT, ES, PT, NL

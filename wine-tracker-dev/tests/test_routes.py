@@ -8,7 +8,10 @@ import os
 import re
 import sys
 
+from datetime import datetime, timedelta
 from unittest.mock import patch
+
+import pytest
 
 APP_DIR = os.path.join(os.path.dirname(__file__), "..", "app")
 sys.path.insert(0, APP_DIR)
@@ -537,6 +540,10 @@ class TestDeleteWine:
 
 # ── GET /stats ────────────────────────────────────────────────────────────────
 
+def _stat_card(html, title):
+    return html.split(title, 1)[1].split('class="stat-card', 1)[0]
+
+
 class TestStatsPage:
     def test_stats_loads_empty(self, client):
         resp = client.get("/stats")
@@ -548,16 +555,33 @@ class TestStatsPage:
         # Should contain stat labels
         assert b"Rotwein" in resp.data or b"Red" in resp.data
 
-    def test_stats_total_liters(self, client):
-        """Total liters should be calculated from quantity * bottle_format."""
-        # Add 2x standard (0.75L) + 1x magnum (1.5L)
-        client.post("/add", data={"name": "Standard", "quantity": "2", "bottle_format": "0.75"}, headers=AJAX)
-        client.post("/add", data={"name": "Magnum", "quantity": "1", "bottle_format": "1.5"}, headers=AJAX)
+    def _tiles(self, client):
+        html = client.get("/stats").data.decode()
+        tiles = html.split('class="highlights"', 1)[1].split('class="stat-grid"', 1)[0]
+        return re.findall(r'big-number">([^<]+)</div>\s*<div class="label">([^<]+)<', tiles)
 
-        resp = client.get("/stats")
-        assert resp.status_code == 200
-        # 2*0.75 + 1*1.5 = 3.0 liters
-        assert b"3.0" in resp.data
+    def test_stats_tiles_show_bottles_wines_ready_and_value(self, client):
+        self._add_drink_window_wines(client)
+        client.post("/add", data={"name": "Priced", "quantity": "1", "price": "40"}, headers=AJAX)
+        assert self._tiles(client) == [
+            ("16", "Flaschen gesamt"),
+            ("6", "Verschiedene Weine"),
+            ("4", "Flaschen trinkreif"),
+            ("40", "CHF Gesamtwert"),
+        ]
+
+    def test_stats_tiles_skip_ready_and_value_without_data(self, client):
+        client.post("/add", data={"name": "Bare", "quantity": "2"}, headers=AJAX)
+        assert self._tiles(client) == [("2", "Flaschen gesamt"), ("1", "Wein")]
+
+    def test_stats_sections_follow_the_reading_order(self, client, sample_wine):
+        client.post("/add", data={"name": "Bare", "quantity": "2"}, headers=AJAX)
+        html = client.get("/stats").data.decode()
+        markers = ['class="highlights"', 'id="globeCanvas"', 'class="status-bar"', 'class="dw-chart"',
+                   'class="stock-chart-svg"', 'class="stat-card donut-card"', 'class="bar-list"',
+                   'class="missing-item"']
+        positions = [html.index(marker) for marker in markers]
+        assert positions == sorted(positions)
 
     def test_stats_tooltip_data_contains_wine_id(self, client, sample_wine):
         """WINE_DATA in stats page should include wine IDs for clickable tooltips."""
@@ -641,6 +665,290 @@ class TestStatsPage:
         # Final stock should be 6
         assert 'data-stock="6"' in html
 
+    def test_stats_counts_only_wines_in_stock(self, client):
+        client.post("/add", data={
+            "name": "Leere Flasche", "quantity": "0", "type": "Weisswein", "region": "Wallis, CH",
+            "price": "5", "rating": "5",
+        }, headers=AJAX)
+        client.post("/add", data={
+            "name": "Voller Keller", "quantity": "2", "type": "Rotwein", "region": "Bordeaux, FR",
+            "price": "20", "rating": "3",
+        }, headers=AJAX)
+        html = client.get("/stats").data.decode()
+
+        assert re.search(r'big-number">1</div>\s*<div class="label">Wein</div>', html)
+        assert 'data-key="Rotwein"' in html
+        assert 'data-key="Weisswein"' not in html
+        assert 'data-key="Bordeaux, FR"' in html
+        assert 'data-key="Wallis, CH"' not in html
+        assert "Leere Flasche" not in _stat_card(html, "Beste Bewertungen")
+        prices = _stat_card(html, "Preisübersicht")
+        assert "Leere Flasche" not in prices
+        assert "CHF 5.00" not in prices
+
+    def test_stats_keeps_the_page_when_every_wine_is_out_of_stock(self, client):
+        client.post("/add", data={"name": "Leere Flasche", "quantity": "0"}, headers=AJAX)
+        html = client.get("/stats").data.decode()
+        assert "empty-state" not in html
+        assert 'class="highlights"' in html
+
+    def test_stats_region_share_is_measured_against_all_bottles(self, client):
+        client.post("/add", data={"name": "Big", "quantity": "2", "region": "Region 0"}, headers=AJAX)
+        for i in range(1, 9):
+            client.post("/add", data={"name": f"Small {i}", "quantity": "1", "region": f"Region {i}"}, headers=AJAX)
+        regions = _stat_card(client.get("/stats").data.decode(), "Top Regionen")
+        assert '<div class="bar-value">20%</div>' in regions
+        assert "25%" not in regions
+
+    def test_stats_total_value_groups_thousands(self, client):
+        client.post("/add", data={"name": "Pricey", "quantity": "100", "price": "125"}, headers=AJAX)
+        html = client.get("/stats").data.decode()
+        assert "12&#39;500" in html
+
+    def test_stats_stock_chart_separates_removed_from_consumed(self, client):
+        client.post("/add", data={"name": "Kept", "quantity": "5"}, headers=AJAX)
+        resp = client.post("/add", data={"name": "Deleted", "quantity": "3"}, headers=AJAX)
+        client.post(f"/delete/{json.loads(resp.data)['wine']['id']}", headers=AJAX)
+        html = client.get("/stats").data.decode()
+        assert 'data-consumed="0" data-removed="3"' in html
+        assert "T_REMOVED" in html
+
+    def test_stats_stock_chart_covers_six_months_with_aligned_labels(self, client, sample_wine):
+        html = client.get("/stats").data.decode()
+        assert html.count('class="stock-hover-target"') == 6
+        labels = html.split('class="stock-chart-labels"', 1)[1].split("</div>", 1)[0]
+        assert re.findall(r'left: ([\d.]+)%', labels) == ["10.0", "27.5", "45.0", "62.5", "80.0", "97.5"]
+
+    def test_stats_value_names_how_many_bottles_have_a_price(self, client):
+        client.post("/add", data={"name": "Everyday", "quantity": "3", "price": "10"}, headers=AJAX)
+        client.post("/add", data={"name": "Treasure", "quantity": "1", "price": "50"}, headers=AJAX)
+        client.post("/add", data={"name": "Gift", "quantity": "2"}, headers=AJAX)
+        html = client.get("/stats").data.decode()
+
+        tiles = html.split('class="highlights"', 1)[1].split('class="stat-card', 1)[0]
+        assert '<div class="note">4 von 6 Flaschen mit Preis</div>' in tiles
+        prices = _stat_card(html, "Preisübersicht")
+        assert "4 von 6 Flaschen mit Preis" in prices
+        assert "CHF 20.00" in prices
+        assert "CHF 30.00" not in prices
+
+    def test_stats_value_has_no_coverage_note_when_every_bottle_has_a_price(self, client):
+        client.post("/add", data={"name": "Everyday", "quantity": "3", "price": "10"}, headers=AJAX)
+        html = client.get("/stats").data.decode()
+        assert 'class="note"' not in html
+        assert "Günstigster Wein" not in _stat_card(html, "Preisübersicht")
+
+    def _add_drink_window_wines(self, client):
+        year = datetime.now().year
+        wines = [
+            ("Future", 4, year + 2, year + 8),
+            ("Ready", 3, year - 3, year + 5),
+            ("Last chance", 1, year - 5, year),
+            ("Overdue", 2, year - 9, year - 1),
+            ("Unknown", 5, "", ""),
+        ]
+        for name, quantity, drink_from, drink_until in wines:
+            client.post("/add", data={
+                "name": name, "quantity": str(quantity),
+                "drink_from": str(drink_from), "drink_until": str(drink_until),
+            }, headers=AJAX)
+        return year
+
+    def test_stats_drinking_status_counts_bottles(self, client):
+        self._add_drink_window_wines(client)
+        card = _stat_card(client.get("/stats").data.decode(), "Flaschen nach Trinkreife")
+        counts = dict(re.findall(
+            r'donut-legend-label">([^<]+)</span>\s*<span class="donut-legend-value">(\d+)<', card))
+        assert counts == {
+            "Vorbei": "2", "Letzte Chance": "1", "Im Fenster": "3", "Noch nicht": "4",
+            "Ohne Trinkfenster": "5",
+        }
+        assert re.findall(r'status-seg status-(\w+)', card) == ["past", "last", "in", "future"]
+
+    def test_stats_drinking_status_hidden_without_drink_windows(self, client):
+        client.post("/add", data={"name": "Unknown", "quantity": "5"}, headers=AJAX)
+        html = client.get("/stats").data.decode()
+        assert 'class="status-bar"' not in html
+        assert 'class="wine-meta"' not in html
+
+    def test_stats_open_first_lists_the_earliest_window_ends(self, client):
+        year = self._add_drink_window_wines(client)
+        card = _stat_card(client.get("/stats").data.decode(), "Zuerst öffnen")
+        assert re.findall(r'wine-name">([^<]+)<', card) == ["Overdue", "Last chance", "Ready"]
+        assert f"bis {year - 1}" in card
+        assert "Future" not in card
+
+    def test_stats_list_markers_explain_themselves_on_hover(self, client):
+        client.post("/add", data={
+            "name": "Marked", "quantity": "1", "type": "Rotwein", "rating": "4",
+            "drink_until": str(datetime.now().year),
+        }, headers=AJAX)
+        html = client.get("/stats").data.decode()
+        open_first = _stat_card(html, "Zuerst öffnen")
+        assert '<span class="type-corner type-rotwein" title="Rotwein"></span>' in open_first
+        assert '<span class="donut-dot status-last" title="Letzte Chance"></span>' in open_first
+        assert 'class="type-corner type-rotwein" title="Rotwein"' in _stat_card(html, "Beste Bewertungen")
+
+    def test_stats_drinking_status_tooltip_lists_the_wines(self, client):
+        self._add_drink_window_wines(client)
+        html = client.get("/stats").data.decode()
+        by_status = json.loads(re.search(r"byStatus: (\{.*\})", html).group(1))
+        assert [w["n"] for w in by_status["past"]] == ["Overdue"]
+        assert [w["n"] for w in by_status["future"]] == ["Future"]
+
+    def _drink_window_columns(self, client):
+        html = client.get("/stats").data.decode()
+        chart = html.split('class="dw-chart"', 1)[1].split('class="dw-legend"', 1)[0]
+        columns = []
+        for column in chart.split('class="dw-bar-col')[1:]:
+            label = re.search(r'dw-bar-label">\s*(?:<span[^>]*>[^<]*</span>\s*<span[^>]*>)?([^<\s]+)', column).group(1)
+            total = re.search(r'dw-bar-total">(\d+)<', column)
+            columns.append((label, int(total.group(1)) if total else 0))
+        return columns
+
+    def test_stats_drink_window_chart_starts_in_the_current_year(self, client):
+        year = datetime.now().year
+        client.post("/add", data={
+            "name": "Open window", "quantity": "2",
+            "drink_from": str(year - 5), "drink_until": str(year + 2),
+        }, headers=AJAX)
+        client.post("/add", data={
+            "name": "No start", "quantity": "1", "drink_until": str(year + 1),
+        }, headers=AJAX)
+        client.post("/add", data={
+            "name": "Overdue", "quantity": "4",
+            "drink_from": str(year - 9), "drink_until": str(year - 1),
+        }, headers=AJAX)
+        assert self._drink_window_columns(client) == [
+            (str(year), 3), (str(year + 1), 3), (str(year + 2), 2),
+        ]
+
+    def test_stats_drink_window_chart_collects_late_years_in_one_column(self, client):
+        year = datetime.now().year
+        client.post("/add", data={
+            "name": "Long keeper", "quantity": "2",
+            "drink_from": str(year), "drink_until": str(year + 20),
+        }, headers=AJAX)
+        client.post("/add", data={
+            "name": "Late starter", "quantity": "3",
+            "drink_from": str(year + 15), "drink_until": str(year + 18),
+        }, headers=AJAX)
+        columns = self._drink_window_columns(client)
+        assert len(columns) == 11
+        assert columns[0] == (str(year), 2)
+        assert columns[9] == (str(year + 9), 2)
+        assert columns[10] == (f"{year + 10}+", 5)
+
+    def test_stats_drink_window_chart_hidden_when_every_window_is_over(self, client):
+        year = datetime.now().year
+        client.post("/add", data={
+            "name": "Overdue", "quantity": "4", "drink_until": str(year - 1),
+        }, headers=AJAX)
+        assert 'class="dw-chart"' not in client.get("/stats").data.decode()
+
+    def test_stats_flow_bars_show_monthly_ins_and_outs(self, client):
+        client.post("/add", data={"name": "Kept", "quantity": "8"}, headers=AJAX)
+        resp = client.post("/add", data={"name": "Deleted", "quantity": "3"}, headers=AJAX)
+        client.post(f"/delete/{json.loads(resp.data)['wine']['id']}", headers=AJAX)
+        resp = client.post("/add", data={"name": "Drunk", "quantity": "4"}, headers=AJAX)
+        client.post(f"/edit/{json.loads(resp.data)['wine']['id']}", data={"name": "Drunk", "quantity": "2"}, headers=AJAX)
+        html = client.get("/stats").data.decode()
+        flow = html.split('class="flow-chart"', 1)[1].split('class="stock-chart-labels"', 1)[0]
+
+        assert re.findall(r'flow-value">([^<]+)<', flow) == ["+15", "-5"]
+        assert re.findall(r'flow-bar flow-(\w+)" style="height: (\d+)', flow) == [
+            ("added", "70"), ("consumed", "9"), ("removed", "14"),
+        ]
+
+    def _age_history(self, db, days):
+        moment = (datetime.now() - timedelta(days=days)).isoformat()
+        db.execute("UPDATE timeline SET timestamp = ? WHERE action = 'added'", (moment,))
+        db.commit()
+
+    def test_stats_forecast_shows_consumption_and_reach(self, client, db):
+        resp = client.post("/add", data={"name": "Cellar", "quantity": "15"}, headers=AJAX)
+        client.post(f"/edit/{json.loads(resp.data)['wine']['id']}", data={"name": "Cellar", "quantity": "10"}, headers=AJAX)
+        self._age_history(db, 100)
+        html = client.get("/stats").data.decode()
+        kpis = html.split('class="stat-kpis"', 1)[1].split('class="stat-subtitle"', 1)[0]
+
+        assert re.findall(r'stat-kpi-value">([^<]+)<', kpis) == ["1.5", "~7"]
+        assert "Reichweite in Monaten" in kpis
+
+    def test_stats_forecast_switches_to_years_for_a_long_reach(self, client, db):
+        resp = client.post("/add", data={"name": "Cellar", "quantity": "125"}, headers=AJAX)
+        client.post(f"/edit/{json.loads(resp.data)['wine']['id']}", data={"name": "Cellar", "quantity": "120"}, headers=AJAX)
+        self._age_history(db, 100)
+        html = client.get("/stats").data.decode()
+        kpis = html.split('class="stat-kpis"', 1)[1].split('class="stat-subtitle"', 1)[0]
+
+        assert re.findall(r'stat-kpi-value">([^<]+)<', kpis) == ["1.5", "~7"]
+        assert "Reichweite in Jahren" in kpis
+
+    def test_stats_forecast_hidden_with_a_short_history(self, client):
+        resp = client.post("/add", data={"name": "Cellar", "quantity": "15"}, headers=AJAX)
+        client.post(f"/edit/{json.loads(resp.data)['wine']['id']}", data={"name": "Cellar", "quantity": "10"}, headers=AJAX)
+        assert 'class="stat-kpis"' not in client.get("/stats").data.decode()
+
+    def test_stats_missing_details_lists_wines_in_stock(self, client, sample_wine):
+        year = datetime.now().year
+        client.post("/add", data={
+            "name": "No price", "quantity": "1", "rating": "4", "drink_until": str(year + 3),
+        }, headers=AJAX)
+        client.post("/add", data={"name": "Bare", "quantity": "2", "price": "12"}, headers=AJAX)
+        client.post("/add", data={"name": "Empty", "quantity": "0"}, headers=AJAX)
+        html = client.get("/stats").data.decode()
+
+        groups = {}
+        for group in re.findall(r'<details class="missing-item">(.*?)</details>', html, re.S):
+            label, count = re.search(
+                r'missing-label">([^<]+)</span>\s*<span class="missing-count">(\d+)<', group).groups()
+            groups[label] = (int(count), re.findall(r'wine-name">([^<]+)<', group))
+        assert groups == {
+            "Ohne Preis": (1, ["No price"]),
+            "Ohne Trinkfenster": (1, ["Bare"]),
+            "Ohne Bewertung": (1, ["Bare"]),
+        }
+
+    def test_stats_missing_details_hidden_when_everything_is_filled_in(self, client, sample_wine):
+        assert 'class="missing-item"' not in client.get("/stats").data.decode()
+
+    def test_stats_stock_chart_axis_has_evenly_spaced_whole_numbers(self, client):
+        resp = client.post("/add", data={"name": "Cellar", "quantity": "5"}, headers=AJAX)
+        client.post(f"/edit/{json.loads(resp.data)['wine']['id']}", data={"name": "Cellar", "quantity": "3"}, headers=AJAX)
+        html = client.get("/stats").data.decode()
+        chart = html.split('class="stock-chart-svg"', 1)[1].split("</svg>", 1)[0]
+        labels = [int(value) for value in re.findall(r"<text[^>]*>(\d+)</text>", chart)]
+
+        assert labels == [4, 3, 2, 1, 0]
+        assert 'data-stock="3"' in chart
+
+    @pytest.mark.parametrize("lang", ["de", "en", "fr", "it", "es", "pt", "nl"])
+    def test_stats_renders_every_section_in_every_language(self, client, db, monkeypatch, lang):
+        import app as wine_app
+        from translations import TRANSLATIONS
+        monkeypatch.setattr(wine_app, "LANG", lang)
+        monkeypatch.setattr(wine_app, "T", TRANSLATIONS[lang])
+        self._add_drink_window_wines(client)
+        resp = client.post("/add", data={"name": "Priced", "quantity": "9", "price": "1500"}, headers=AJAX)
+        client.post(f"/edit/{json.loads(resp.data)['wine']['id']}", data={
+            "name": "Priced", "quantity": "4", "price": "1500",
+        }, headers=AJAX)
+        self._age_history(db, 100)
+
+        resp = client.get("/stats")
+        html = resp.data.decode()
+        assert resp.status_code == 200
+        for marker in ('class="status-bar"', 'class="wine-meta"', 'class="dw-chart"', 'class="stat-kpis"',
+                       'class="flow-chart"', 'class="note"', 'class="missing-item"'):
+            assert marker in html
+        assert "{" not in html.split('class="highlights"', 1)[1].split('id="chartTooltip"', 1)[0]
+
+    def test_stats_chart_taps_do_not_block_scrolling(self, client, sample_wine):
+        html = client.get("/stats").data.decode()
+        assert "passive: false" not in html
+        assert "isTap(e)" in html
+
 
 # ── GET /api/wine/<id> ────────────────────────────────────────────────────────
 
@@ -722,6 +1030,10 @@ class TestTimelinePage:
         resp = client.get("/timeline")
         assert resp.status_code == 200
         assert b"timeline" in resp.data.lower() or b"Zeitverlauf" in resp.data
+
+    def test_timeline_type_ribbon_names_the_wine_type_on_hover(self, client):
+        html = client.get("/timeline").data.decode()
+        assert """title="' + escapeHtml(T['wine_type_' + e.wine_type] || e.wine_type)""" in html
 
 
 # ── Wine log integration ─────────────────────────────────────────────────────
@@ -913,45 +1225,162 @@ class TestChatPage:
         assert "DOMPurify.sanitize" in chat_js
         assert "escapeHtml(msg.content)" in chat_js
 
+    AI_OPTS = {
+        "currency": "CHF", "language": "en",
+        "ai_provider": "anthropic", "anthropic_api_key": "sk-test",
+        "anthropic_model": "claude-sonnet-4-20250514",
+        "openai_api_key": "", "openrouter_api_key": "",
+        "ollama_host": "", "ollama_model": "",
+    }
+
+    @pytest.mark.parametrize("path", ["/", "/stats", "/timeline", "/chat"])
     @patch("app.load_options")
-    def test_chat_panel_sanitizes_markdown(self, mock_opts, client):
-        """Same XSS protection in the embedded chat panel (index page)."""
-        mock_opts.return_value = {
-            "currency": "CHF", "language": "en",
-            "ai_provider": "anthropic", "anthropic_api_key": "sk-test",
-            "anthropic_model": "claude-sonnet-4-20250514",
-            "openai_api_key": "", "openrouter_api_key": "",
-            "ollama_host": "", "ollama_model": "",
-        }
-        response = client.get("/")
-        html = response.data.decode()
-        assert "dompurify" in html.lower()
-        assert "/static/chat.js" in html
+    def test_sommelier_nav_entry_links_to_the_chat_page(self, mock_opts, client, path):
+        mock_opts.return_value = self.AI_OPTS
+
+        html = client.get(path).data.decode()
+
+        assert re.search(r'<a class="nav-link[^"]*" href="/chat">', html)
+        assert '<a href="/chat" class="nav-menu-item' in html
+
+    @pytest.mark.parametrize("path", ["/", "/stats", "/timeline"])
+    @patch("app.load_options")
+    def test_other_pages_no_longer_embed_the_chat(self, mock_opts, client, path):
+        mock_opts.return_value = self.AI_OPTS
+
+        html = client.get(path).data.decode()
+
+        assert "chatMessages" not in html
+        assert "/static/chat.js" not in html
+        assert "toggleChatPanel" not in html
 
     @patch("app.load_options")
-    def test_chat_new_button_closes_history_sidebar_on_mobile(self, mock_opts, client):
-        """The 'new chat' button must close the history sidebar on narrow viewports,
-        otherwise the new (empty) chat stays hidden behind the open sidebar."""
-        mock_opts.return_value = {
-            "currency": "CHF", "language": "en",
-            "ai_provider": "anthropic", "anthropic_api_key": "sk-test",
-            "anthropic_model": "claude-sonnet-4-20250514",
-            "openai_api_key": "", "openrouter_api_key": "",
-            "ollama_host": "", "ollama_model": "",
-        }
-        response = client.get("/chat")
-        html = response.data.decode()
+    def test_chat_page_has_chat_and_wine_sidebar(self, mock_opts, client):
+        mock_opts.return_value = self.AI_OPTS
+
+        html = client.get("/chat").data.decode()
+
+        assert 'id="chatSessionListBody"' in html
+        assert 'id="sommelierWineList"' in html
+        assert 'id="sommelierWineSearch"' in html
+
+    @patch("app.load_options")
+    def test_chat_new_button_closes_sidebar_drawer(self, mock_opts, client):
+        """A new chat must close the mobile sidebar drawer, otherwise the
+        empty chat stays hidden behind it."""
+        mock_opts.return_value = self.AI_OPTS
         chat_js = client.get("/static/chat.js").data.decode()
 
-        def function_body(source, name):
-            start = source.find(f"function {name}()")
+        def function_body(name):
+            start = chat_js.find(f"function {name}()")
             assert start != -1, f"{name} not found"
-            return source[start:source.find("\n}", start)]
+            return chat_js[start:chat_js.find("\n}", start)]
 
-        assert "onChatSessionChanged()" in function_body(chat_js, "startNewChatSession")
-        hook = function_body(html, "onChatSessionChanged")
-        assert "window.innerWidth <= 768" in hook
-        assert "toggleChatSidebar" in hook
+        assert "onChatSessionChanged()" in function_body("startNewChatSession")
+        assert "closeChatSidebar()" in function_body("onChatSessionChanged")
+        assert "classList.remove('sidebar-open')" in function_body("closeChatSidebar")
+
+    def test_page_sends_the_thread_when_recording_is_off(self, client):
+        """Without recording the server has no stored messages to load, so
+        both request forms carry the conversation kept in the page."""
+        chat_js = client.get("/static/chat.js").data.decode()
+        send = chat_js[chat_js.find("function sendChatMessage()"):]
+        send = send[:send.find("\n}")]
+
+        assert "payload.history = _chatHistory.slice(-20);" in send
+        assert "fd.append('history', JSON.stringify(_chatHistory.slice(-20)));" in send
+        assert "_chatHistory.push({role: 'user', content: text}, {role: 'assistant', content: data.response});" in send
+        clear = chat_js[chat_js.find("function clearChatMessages()"):]
+        assert "_chatHistory = [];" in clear[:clear.find("\n}")]
+
+    def test_reopened_chat_restores_its_change_cards(self, client):
+        chat_js = client.get("/static/chat.js").data.decode()
+        load = chat_js[chat_js.find("function loadChatSession("):]
+        load = load[:load.find("\n}")]
+        stored = chat_js[chat_js.find("function appendStoredChatWineAction("):]
+        stored = stored[:stored.find("\n}")]
+
+        render = chat_js[chat_js.find("function renderChatMessages("):]
+        render = render[:render.find("\n}")]
+
+        assert "renderChatMessages(data.messages || [], false);" in load
+        assert "if (msg.wine_action) appendStoredChatWineAction(msg, unrecorded);" in render
+        assert "appendChatWineProposal(stored.proposal, msg.id, unrecorded ? msg : null)" in stored
+        assert "chatWineActionHtml(stored.result)" in stored
+        assert "chatProposalDismissedHtml()" in stored
+        assert "chatProposalFailedHtml()" in stored
+
+    def test_unrecorded_chat_is_kept_for_the_tab_only(self, client):
+        """Without recording the conversation lives in sessionStorage: it
+        survives a reload or a page change, ends with the tab and never
+        reaches the preferences synced to the server."""
+        chat_js = client.get("/static/chat.js").data.decode()
+
+        def function_body(name):
+            start = chat_js.find(f"function {name}(")
+            assert start != -1, f"{name} not found"
+            return chat_js[start:chat_js.find("\n}", start)]
+
+        assert "sessionStorage.setItem(CHAT_UNRECORDED_KEY, JSON.stringify(_chatUnrecorded));" in function_body("saveUnrecordedChat")
+        assert "localStorage.setItem" not in chat_js
+        assert "renderChatMessages(_chatUnrecorded, true);" in function_body("restoreUnrecordedChat")
+        assert "sessionStorage.removeItem(CHAT_UNRECORDED_KEY);" in function_body("forgetUnrecordedChat")
+        assert "forgetUnrecordedChat();" in function_body("startNewChatSession")
+        assert "forgetUnrecordedChat();" in function_body("loadChatSession")
+        assert "var unrecordedReply = chatRecOn ? null : rememberUnrecordedExchange(text, data);" in function_body("sendChatMessage")
+        boot = chat_js[chat_js.rfind("(function() {"):]
+        assert boot.index("forgetUnrecordedChat();") < boot.index("loadMostRecentSession();") < boot.index("restoreUnrecordedChat();")
+
+    def test_unrecorded_change_cards_keep_their_outcome(self, client):
+        chat_js = client.get("/static/chat.js").data.decode()
+        resolve = chat_js[chat_js.find("function resolveChatWineProposal("):]
+        resolve = resolve[:resolve.find("\n}")]
+
+        assert "keepUnrecordedOutcome(card, {state: 'dismissed'});" in resolve
+        assert "keepUnrecordedOutcome(card, data.ok ? {state: 'done', result: data.wine_action} : {state: 'failed'});" in resolve
+
+    def test_wine_changes_wait_for_the_confirm_button(self, client):
+        """The chat only renders a proposal; the action endpoint is reached
+        from the confirm button alone."""
+        chat_js = client.get("/static/chat.js").data.decode()
+        send = chat_js[chat_js.find("function sendChatMessage()"):]
+        send = send[:send.find("\n}")]
+        resolve = chat_js[chat_js.find("function resolveChatWineProposal("):]
+        resolve = resolve[:resolve.find("\n}")]
+
+        post = chat_js[chat_js.find("function postChatWineAction("):]
+        post = post[:post.find("\n}")]
+
+        assert "appendChatWineProposal(data.wine_proposal, data.message_id, unrecordedReply)" in send
+        assert "data.wine_proposal_error" in send
+        assert "postChatWineAction(" not in send
+        assert chat_js.count("/api/chat/action") == 1
+        assert "/api/chat/action" in post
+        assert chat_js.count("postChatWineAction(") == 3
+        assert resolve.count("postChatWineAction(") == 2
+        assert 'data-proposal="confirm"' in chat_js
+        assert "resolveChatWineProposal(proposalButton)" in chat_js
+
+    @patch("app.load_options")
+    def test_settings_show_instructions_and_context(self, mock_opts, client):
+        mock_opts.return_value = self.AI_OPTS
+
+        html = client.get("/chat").data.decode()
+
+        assert 'id="chatInstructionsInput"' in html
+        assert 'id="chatContextPreview"' in html
+
+    @patch("app.load_options")
+    def test_readonly_settings_hide_instructions_and_context(self, mock_opts, auth_client):
+        mock_opts.return_value = self.AI_OPTS
+        client = auth_client({"viewer": ("pass", "readonly")})
+        client.post("/login", data={"username": "viewer", "password": "pass"})
+
+        html = client.get("/chat").data.decode()
+
+        assert 'id="chatRecordingToggle"' in html
+        assert 'id="chatInstructionsInput"' not in html
+        assert 'id="chatContextPreview"' not in html
 
 
 # ── Authentication ────────────────────────────────────────────────────────────
@@ -1333,6 +1762,51 @@ class TestIcons:
 
 
 # ── Frontend libraries ────────────────────────────────────────────────────────
+
+class TestSettingsInfoTips:
+    HINT_KEYS = [
+        "settings_chat_instructions_hint", "settings_chat_wine_fields_hint", "settings_chat_context_hint",
+        "settings_ai_chat_model_hint", "ai_backfill_hint", "data_export_hint", "data_import_hint",
+    ]
+
+    @patch("app.load_options")
+    def test_hints_sit_in_an_info_tip_behind_the_label(self, mock_opts, client):
+        import app as wine_app
+        mock_opts.return_value = TestChatPage.AI_OPTS
+
+        html = client.get("/").data.decode()
+
+        assert html.count('class="info-tip"') == len(self.HINT_KEYS)
+        for key in self.HINT_KEYS:
+            hint = str(wine_app.T[key])
+            assert f'aria-label="{hint}"' in html
+            assert f'<span class="info-tip-text" aria-hidden="true">{hint}</span>' in html
+        assert "data-row-hint" not in html
+        assert "data-row-hint" not in client.get("/static/style.css").data.decode()
+
+    def test_tooltip_escapes_the_scrolling_modal_body(self, client):
+        """The settings modal body scrolls and would clip an absolutely
+        positioned tooltip, so it is fixed and placed by script."""
+        css = client.get("/static/style.css").data.decode()
+        js = client.get("/static/theme.js").data.decode()
+
+        assert re.search(r"^\.info-tip-text \{[^}]*position: fixed", css, re.M)
+        assert "positionInfoTip(tip)" in js
+        assert "['mouseover', 'focusin']" in js
+
+
+class TestSearchField:
+    def test_clear_button_stays_hidden_despite_icon_button_class(self, client):
+        """The clear button also carries .icon-btn, whose display rule must not
+        override the hidden state of an empty search field."""
+        css = client.get("/static/style.css").data.decode()
+        hide = re.search(r"^([^{}\n]*\.search-clear) \{[^}]*display: none", css, re.M)
+        icon_btn = re.search(r"^\.icon-btn \{[^}]*display: inline-flex", css, re.M)
+
+        assert hide and icon_btn
+        assert hide.group(1).count(".") > 1 or hide.start() > icon_btn.start()
+        assert 'class="search-clear icon-btn"' in client.get("/").data.decode()
+
 
 class TestVendoredLibraries:
     """The UI works without internet access: no script or style comes from a CDN."""

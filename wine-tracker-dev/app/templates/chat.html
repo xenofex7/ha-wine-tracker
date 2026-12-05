@@ -14,51 +14,54 @@
 <body class="chat-page{% if ingress %} embedded{% endif %}">
 
 <header>
-  <a class="nav-brand" href="{{ ingress }}/" style="display:flex"><img src="{{ ingress }}/static/logo.png" alt="Wine Tracker" class="nav-logo"></a>
+  <a class="nav-brand" href="{{ ingress }}/"><img src="{{ ingress }}/static/logo.png" alt="Wine Tracker" class="nav-logo"></a>
   <nav class="nav-links">
     <a class="nav-link" href="{{ ingress }}/">{{ t.nav_cellar }}</a>
+    <a class="nav-link active" href="{{ ingress }}/chat">{{ t.chat_title }}</a>
     <a class="nav-link" href="{{ ingress }}/timeline">{{ t.timeline }}</a>
     <a class="nav-link" href="{{ ingress }}/stats">{{ t.stats_title }}</a>
   </nav>
   <button class="nav-hamburger" onclick="toggleNavMenu(event)" aria-label="Menu"><i class="lucide lucide-menu"></i></button>
   <div class="nav-menu" id="navMenu">
     <a href="{{ ingress }}/" class="nav-menu-item">{{ t.nav_cellar }}</a>
+    <a href="{{ ingress }}/chat" class="nav-menu-item active">{{ t.chat_title }}</a>
     <a href="{{ ingress }}/timeline" class="nav-menu-item">{{ t.timeline }}</a>
     <a href="{{ ingress }}/stats" class="nav-menu-item">{{ t.stats_title }}</a>
   </div>
   <div class="header-spacer"></div>
-  <div class="chat-header-actions">
-    <button class="chat-header-btn" onclick="toggleChatSidebar()" title="{{ t.chat_history }}"><i class="lucide lucide-history"></i></button>
-    <button class="chat-header-btn" onclick="startNewChatSession()" title="{{ t.chat_new }}"><i class="lucide lucide-plus"></i></button>
-  </div>
+  <button class="theme-toggle sommelier-sidebar-toggle" onclick="toggleChatSidebar()" title="{{ t.chat_sidebar_toggle }}" aria-label="{{ t.chat_sidebar_toggle }}"><i class="lucide lucide-panel-left"></i></button>
   <button class="theme-toggle" onclick="openModal('settingsModal')" title="{{ t.settings_title }}"><i class="lucide lucide-settings"></i></button>
 </header>
 
-<!-- Full page chat content -->
-<div class="chat-fullpage">
-  <!-- Session sidebar -->
-  <div class="chat-fullpage-sidebar" id="chatSidebar">
-    <div class="chat-sidebar-header">
-      <span>{{ t.chat_history }}</span>
-      <button class="chat-header-btn chat-sidebar-close" onclick="toggleChatSidebar()" title="{{ t.btn_close }}"><i class="lucide lucide-x"></i></button>
+<div class="sommelier">
+  <div class="sommelier-backdrop" onclick="toggleChatSidebar()"></div>
+  <aside class="sommelier-sidebar" id="chatSidebar">
+    <button type="button" class="btn-submit sommelier-new" onclick="startNewChatSession()"><i class="lucide lucide-plus"></i> {{ t.chat_new }}</button>
+    <div class="settings-tabs sommelier-tabs" role="tablist">
+      <button type="button" class="settings-tab active" role="tab" data-pane="chats" onclick="switchSommelierPane('chats')"><i class="lucide lucide-messages-square"></i> {{ t.chat_tab_chats }}</button>
+      <button type="button" class="settings-tab" role="tab" data-pane="wines" onclick="switchSommelierPane('wines')"><i class="lucide lucide-bottle-wine"></i> {{ t.chat_tab_wines }} <span class="sommelier-count" id="sommelierWineCount"></span></button>
     </div>
-    <div class="chat-sidebar-body" id="chatSessionListBody"></div>
-  </div>
-  <div class="chat-fullpage-main">
-    <div class="chat-fullpage-toolbar">
-      <button class="chat-header-btn" onclick="toggleChatSidebar()" title="{{ t.chat_history }}"><i class="lucide lucide-history"></i></button>
-      <button class="chat-header-btn" onclick="startNewChatSession()" title="{{ t.chat_new }}"><i class="lucide lucide-plus"></i></button>
+    <div class="sommelier-pane" data-pane="chats">
+      <div class="sommelier-list" id="chatSessionListBody"></div>
     </div>
-    <div class="chat-fullpage-messages" id="chatMessages">
-      <div class="chat-welcome">
-        <img src="{{ ingress }}/static/logo.png" alt="Wine Tracker" style="width:48px;height:48px;opacity:.7">
-        <p>{{ t.chat_welcome }}</p>
+    <div class="sommelier-pane" data-pane="wines" hidden>
+      <div class="search-wrap sommelier-search">
+        <i class="lucide lucide-search search-icon"></i>
+        <input type="text" id="sommelierWineSearch" placeholder="{{ t.search_placeholder }}" autocomplete="off" oninput="renderSommelierWines()">
+        <button type="button" class="search-clear icon-btn" aria-label="{{ t.search_clear }}" onclick="clearSommelierWineSearch()">×</button>
+      </div>
+      <div class="sommelier-list" id="sommelierWineList"></div>
+    </div>
+  </aside>
+  <main class="sommelier-main">
+    <div class="sommelier-messages" id="chatMessages"></div>
+    <div class="sommelier-composer">
+      <div class="sommelier-composer-inner">
+        {% include '_chat_input.html' %}
+        <div class="sommelier-context" id="sommelierContext"></div>
       </div>
     </div>
-    <div class="chat-fullpage-input">
-      {% include '_chat_input.html' %}
-    </div>
-  </div>
+  </main>
 </div>
 
 <!-- Bottom tab bar for mobile -->
@@ -102,38 +105,10 @@ var CURRENCY = '{{ currency }}';
 var AUTH_READONLY = {{ auth_readonly | tojson }};
 </script>
 {% include '_wine_edit_modal.html' %}
-<!-- Chat JS -->
 <script src="{{ ingress }}/static/vendor/marked.js"></script>
 <script src="{{ ingress }}/static/vendor/dompurify.js"></script>
 <script src="{{ ingress }}/static/chat.js"></script>
 <script>
-_chatListOpen = window.innerWidth > 768;
-
-function toggleChatSidebar() {
-  _chatListOpen = !_chatListOpen;
-  document.getElementById('chatSidebar').classList.toggle('open', _chatListOpen);
-  if (_chatListOpen) loadChatSessionList();
-}
-
-function onChatSessionChanged() {
-  if (_chatListOpen) loadChatSessionList();
-  if (window.innerWidth <= 768 && _chatListOpen) toggleChatSidebar();
-}
-
-(function() {
-  var requestedSession = new URLSearchParams(window.location.search).get('session');
-  if (requestedSession) {
-    loadChatSession(parseInt(requestedSession));
-    if (_chatListOpen) loadChatSessionList();
-  } else if (_isChatRecordingEnabled()) {
-    loadMostRecentSession().then(function() {
-      if (_chatListOpen) loadChatSessionList();
-    });
-  }
-  document.getElementById('chatInput').focus();
-  document.getElementById('chatSidebar').classList.toggle('open', _chatListOpen);
-})();
-
 // ── Keyboard compensation (CSS --kb-inset) ──────────────────────────────────
 // Standalone (Docker, plain Safari): the keyboard height is measurable via
 // visualViewport, so we set --kb-inset to the real overlap on viewport resize.
@@ -173,6 +148,7 @@ function onChatSessionChanged() {
   // Tune this if the input sits too high (empty space) or too low (still under
   // keyboard). iOS keyboard alone ≈ 291px, + suggestion bar ≈ 335px.
   var KB_INSET_PX = 320;
+  if (!window.matchMedia('(pointer: coarse)').matches) return;
   input.addEventListener('focus', function() {
     setInset(KB_INSET_PX);
     setTimeout(resetWindowScroll, 100);

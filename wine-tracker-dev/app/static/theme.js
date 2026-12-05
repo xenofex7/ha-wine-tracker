@@ -116,7 +116,6 @@ document.addEventListener('click', function(e) {
 // ── Chat recording toggle ────────────────────────────────────────────────────
 function toggleChatRecording(enabled) {
   localStorage.setItem('chatRecording', enabled ? '1' : '0');
-  if (typeof _updateChatHistoryButtons === 'function') _updateChatHistoryButtons();
 }
 
 function initChatRecordingToggle() {
@@ -128,6 +127,64 @@ function initChatRecordingToggle() {
 
 function toggleChatEditWines(enabled) {
   localStorage.setItem('chatEditWines', enabled ? '1' : '0');
+}
+
+// ── Sommelier context (settings modal) ───────────────────────────────────────
+function _chatContextStatus(msg, kind) {
+  var el = document.getElementById('chatContextStatus');
+  el.textContent = msg;
+  el.className = 'ai-status' + (kind ? ' ' + kind : '');
+}
+
+function _chatContextApply(data) {
+  var input = document.getElementById('chatInstructionsInput');
+  input.value = data.instructions;
+  input.maxLength = data.max_length;
+  document.getElementById('chatWineFields').innerHTML = data.wine_field_options.map(function(option) {
+    var checked = data.wine_fields.indexOf(option.key) !== -1 ? ' checked' : '';
+    return '<label class="chat-wine-field"><input type="checkbox" value="' + option.key + '"' + checked + '> '
+      + escapeHtml(option.label) + '</label>';
+  }).join('');
+  document.getElementById('chatContextResetBtn').disabled = !data.custom;
+  document.getElementById('chatContextPreview').textContent = data.system_prompt;
+  document.getElementById('chatContextEditPreview').textContent = data.edit_mode_prompt;
+}
+
+function chatContextLoad() {
+  if (!document.getElementById('chatInstructionsInput')) return;
+  fetch(_apiBase() + '/api/chat/context')
+    .then(function(r) { return r.json(); })
+    .then(function(data) { if (data.ok) _chatContextApply(data); });
+}
+
+function _chatContextPost(payload) {
+  _chatContextStatus('…');
+  fetch(_apiBase() + '/api/chat/context', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+    body: JSON.stringify(payload)
+  })
+    .then(function(r) { return r.json(); })
+    .then(function(data) {
+      if (!data.ok) { _chatContextStatus(T.ai_save_failed, 'error'); return; }
+      _chatContextApply(data);
+      _chatContextStatus(T.ai_saved, 'ok');
+    })
+    .catch(function() { _chatContextStatus(T.ai_save_failed, 'error'); });
+}
+
+function chatContextSave() {
+  var checked = document.querySelectorAll('#chatWineFields input:checked');
+  _chatContextPost({
+    instructions: document.getElementById('chatInstructionsInput').value,
+    wine_fields: Array.prototype.map.call(checked, function(box) { return box.value; })
+  });
+}
+
+function chatContextReset() {
+  appConfirm(T.settings_chat_reset_confirm, { okLabel: T.btn_reset_default }).then(function(ok) {
+    if (ok) _chatContextPost({ instructions: null, wine_fields: null });
+  });
 }
 
 // ── Settings controls (shared) ───────────────────────────────────────────────
@@ -185,6 +242,8 @@ function openModal(id) {
     updateThemeSegmented();
     updateThemeDropdown();
     initSettingsControls();
+    chatContextLoad();
+    aiBackfillLoad();
   }
 }
 function closeModal(id) {
@@ -312,6 +371,23 @@ function openWineById(id) {
       if (data.ok) openViewModal(data.wine.id, data.wine);
     });
 }
+
+// ── Info tips (settings labels) ──────────────────────────────────────────────
+function positionInfoTip(tip) {
+  var text = tip.querySelector('.info-tip-text');
+  var r = tip.getBoundingClientRect();
+  var top = r.bottom + 4;
+  if (top + text.offsetHeight > window.innerHeight - 8) top = r.top - text.offsetHeight - 4;
+  text.style.top = top + 'px';
+  text.style.left = Math.max(8, Math.min(r.left, window.innerWidth - text.offsetWidth - 8)) + 'px';
+}
+
+['mouseover', 'focusin'].forEach(function(type) {
+  document.addEventListener(type, function(e) {
+    var tip = e.target.closest('.info-tip');
+    if (tip) positionInfoTip(tip);
+  });
+});
 
 // ── Settings modal tabs ──────────────────────────────────────────────────────
 
@@ -544,6 +620,18 @@ function _aiBackfillStatus(key, kind, done, total, detail) {
   el.className = 'ai-status' + (kind ? ' ' + kind : '');
 }
 
+function aiBackfillLoad() {
+  var btn = document.getElementById('aiBackfillBtn');
+  if (!btn) return;
+  fetch(_apiBase() + '/api/enrich-wine/pending')
+    .then(function(r) { return r.json(); })
+    .then(function(data) {
+      var total = data.ids.length;
+      btn.disabled = !total;
+      _aiBackfillStatus(total ? 'ai_backfill_pending' : 'ai_backfill_none', total ? '' : 'ok', 0, total);
+    });
+}
+
 function aiBackfillStart() {
   fetch(_apiBase() + '/api/enrich-wine/pending')
     .then(function(r) { return r.json(); })
@@ -559,7 +647,7 @@ function aiBackfillStart() {
 function _aiBackfillNext(ids, index, filled) {
   var btn = document.getElementById('aiBackfillBtn');
   if (index === ids.length) {
-    btn.disabled = false;
+    btn.disabled = filled === ids.length;
     _aiBackfillStatus('ai_backfill_done', 'ok', filled, ids.length);
     return;
   }

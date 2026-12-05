@@ -1,4 +1,5 @@
 {# Settings modal - shared partial (included by all pages) #}
+{% macro info_tip(text) %}<span class="info-tip" tabindex="0" role="img" aria-label="{{ text }}"><i class="lucide lucide-info"></i><span class="info-tip-text" aria-hidden="true">{{ text }}</span></span>{% endmacro %}
 <div class="modal-overlay" id="settingsModal">
   <div class="modal">
     <div class="modal-header">
@@ -156,6 +157,40 @@
             </label>
           </div>
         </div>
+        {% if not auth_readonly %}
+        <div class="settings-row settings-row--top">
+          <div class="settings-row-label">{{ t.settings_chat_instructions }}{{ info_tip(t.settings_chat_instructions_hint) }}</div>
+          <div class="settings-row-control">
+            <textarea id="chatInstructionsInput" class="chat-instructions-input" rows="10" spellcheck="false" aria-label="{{ t.settings_chat_instructions }}"></textarea>
+          </div>
+        </div>
+        <div class="settings-row settings-row--top">
+          <div class="settings-row-label">{{ t.settings_chat_wine_fields }}{{ info_tip(t.settings_chat_wine_fields_hint) }}</div>
+          <div class="settings-row-control">
+            <div class="chat-wine-fields" id="chatWineFields" role="group" aria-label="{{ t.settings_chat_wine_fields }}"></div>
+          </div>
+        </div>
+        <div class="settings-row settings-row--top">
+          <div class="settings-row-label">{{ t.settings_chat_context }}{{ info_tip(t.settings_chat_context_hint) }}</div>
+          <div class="settings-row-control">
+            <pre class="chat-context-preview" id="chatContextPreview" tabindex="0"></pre>
+            <details class="chat-context-edit">
+              <summary>{{ t.settings_chat_context_edit }}</summary>
+              <pre class="chat-context-preview" id="chatContextEditPreview" tabindex="0"></pre>
+            </details>
+          </div>
+        </div>
+        <div class="settings-row">
+          <div class="settings-row-label"></div>
+          <div class="settings-row-control">
+            <div class="ai-actions">
+              <button type="button" class="btn-submit ai-action-btn" onclick="chatContextSave()">{{ t.btn_save_settings }}</button>
+              <button type="button" class="btn-cancel ai-action-btn" id="chatContextResetBtn" onclick="chatContextReset()">{{ t.btn_reset_default }}</button>
+            </div>
+            <div id="chatContextStatus" class="ai-status" role="status" aria-live="polite"></div>
+          </div>
+        </div>
+        {% endif %}
       </div>
       {% endif %}
 
@@ -208,14 +243,13 @@
               </div>
             </div>
           </div>
-          <div class="settings-row settings-row--top">
-            <div class="settings-row-label">{{ t.settings_ai_chat_model }}</div>
+          <div class="settings-row">
+            <div class="settings-row-label">{{ t.settings_ai_chat_model }}{{ info_tip(t.settings_ai_chat_model_hint) }}</div>
             <div class="settings-row-control">
               <div class="model-dd-wrap">
                 <input type="text" id="aiChatModelInput" class="ai-field" autocomplete="off">
                 <button type="button" class="model-dd-btn" id="aiChatModelDdBtn" onclick="toggleModelDd('aiChatModelInput', event)" style="display:none"><i class="lucide lucide-chevron-down"></i></button>
               </div>
-              <div class="data-row-hint">{{ t.settings_ai_chat_model_hint }}</div>
             </div>
           </div>
         </div>
@@ -232,11 +266,8 @@
         </div>
 
         {% if ai_enabled %}
-        <div class="settings-row data-row">
-          <div class="settings-row-label">
-            {{ t.ai_backfill }}
-            <div class="data-row-hint">{{ t.ai_backfill_hint }}</div>
-          </div>
+        <div class="settings-row settings-row--top">
+          <div class="settings-row-label">{{ t.ai_backfill }}{{ info_tip(t.ai_backfill_hint) }}</div>
           <div class="settings-row-control">
             <button type="button" id="aiBackfillBtn" class="btn-cancel data-action-btn" onclick="aiBackfillStart()">
               <i class="lucide lucide-bot"></i> {{ t.btn_ai_backfill }}
@@ -252,11 +283,8 @@
       <div class="settings-section" data-settings-tab="data">
         <div class="settings-section-title">{{ t.settings_data }}</div>
 
-        <div class="settings-row data-row">
-          <div class="settings-row-label">
-            {{ t.data_export }}
-            <div class="data-row-hint">{{ t.data_export_hint }}</div>
-          </div>
+        <div class="settings-row settings-row--top">
+          <div class="settings-row-label">{{ t.data_export }}{{ info_tip(t.data_export_hint) }}</div>
           <div class="settings-row-control">
             <button type="button" id="exportBackupBtn" class="btn-cancel data-action-btn" onclick="exportBackup()">
               <i class="lucide lucide-download"></i> {{ t.btn_export_download }}
@@ -265,11 +293,8 @@
         </div>
 
         {% if not auth_readonly %}
-        <div class="settings-row data-row">
-          <div class="settings-row-label">
-            {{ t.data_import }}
-            <div class="data-row-hint">{{ t.data_import_hint }}</div>
-          </div>
+        <div class="settings-row settings-row--top">
+          <div class="settings-row-label">{{ t.data_import }}{{ info_tip(t.data_import_hint) }}</div>
           <div class="settings-row-control">
             <label class="btn-cancel data-action-btn" style="cursor:pointer; margin:0;">
               <i class="lucide lucide-upload"></i> <span>{{ t.btn_import_choose }}</span>

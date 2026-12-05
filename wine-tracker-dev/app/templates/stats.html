@@ -17,14 +17,14 @@
   <a class="nav-brand" href="{{ ingress }}/"><img src="{{ ingress }}/static/logo.png" alt="Wine Tracker" class="nav-logo"></a>
   <nav class="nav-links">
     <a class="nav-link" href="{{ ingress }}/">{{ t.nav_cellar }}</a>
-    {% if ai_enabled %}<a class="nav-link" href="#" id="chatFab" onclick="event.preventDefault();toggleChatPanel()">{{ t.chat_title }}</a>{% endif %}
+    {% if ai_enabled %}<a class="nav-link" href="{{ ingress }}/chat">{{ t.chat_title }}</a>{% endif %}
     <a class="nav-link" href="{{ ingress }}/timeline">{{ t.timeline }}</a>
     <a class="nav-link active" href="{{ ingress }}/stats">{{ t.stats_title }}</a>
   </nav>
   <button class="nav-hamburger" onclick="toggleNavMenu(event)" aria-label="Menu"><i class="lucide lucide-menu"></i></button>
   <div class="nav-menu" id="navMenu">
     <a href="{{ ingress }}/" class="nav-menu-item">{{ t.nav_cellar }}</a>
-    {% if ai_enabled %}<a href="#" class="nav-menu-item" onclick="event.preventDefault();toggleNavMenu();toggleChatPanel()">{{ t.chat_title }}</a>{% endif %}
+    {% if ai_enabled %}<a href="{{ ingress }}/chat" class="nav-menu-item">{{ t.chat_title }}</a>{% endif %}
     <a href="{{ ingress }}/timeline" class="nav-menu-item">{{ t.timeline }}</a>
     <a href="{{ ingress }}/stats" class="nav-menu-item active">{{ t.stats_title }}</a>
   </div>
@@ -32,12 +32,16 @@
   <button class="theme-toggle" onclick="openModal('settingsModal')" title="{{ t.settings_title }}"><i class="lucide lucide-settings"></i></button>
 </header>
 
+{% macro type_corner(type) %}
+{%- if type %}<span class="type-corner type-{{ type|lower|replace('é','e')|replace('ö','oe') }}" title="{{ type|wine_type }}"></span>{% endif %}
+{%- endmacro %}
+
 <div class="content">
 
 {% set total_bottles = totals['bottles'] or 0 %}
 {% set total_wines = totals['wines'] or 0 %}
 
-{% if total_wines == 0 %}
+{% if totals['all_wines'] == 0 %}
   <div class="empty-state">
     <div><i class="lucide lucide-chart-no-axes-column"></i></div>
     <p>{{ t.stat_no_data }}<br>{{ t.stat_add_wines_first }}</p>
@@ -58,27 +62,23 @@
     <div class="label">{{ t.stat_wine_singular if total_wines == 1 else t.stat_different_wines }}</div>
   </div>
 
-  {% if total_liters > 0 %}
+  {% set ready_bottles = status_bottles['in'] + status_bottles['last'] %}
+  {% if status_bottles.values()|sum %}
   <div class="highlight-card">
-    <div class="emoji"><i class="lucide lucide-glass-water"></i></div>
-    <div class="big-number">{{ "%.1f"|format(total_liters) }}</div>
-    <div class="label">{{ t.stat_total_liters }}</div>
+    <div class="emoji"><i class="lucide lucide-wine"></i></div>
+    <div class="big-number">{{ ready_bottles }}</div>
+    <div class="label">{{ t.stat_ready_bottle if ready_bottles == 1 else t.stat_ready_bottles }}</div>
   </div>
   {% endif %}
 
   {% if value and value['total_value'] %}
   <div class="highlight-card">
     <div class="emoji"><i class="lucide lucide-coins"></i></div>
-    <div class="big-number">{{ "%.0f"|format(value['total_value']) }}</div>
+    <div class="big-number">{{ value['total_value']|thousands }}</div>
     <div class="label">{{ currency }} {{ t.stat_total_value }}</div>
-  </div>
-  {% endif %}
-
-  {% if avg_age is not none and avg_age %}
-  <div class="highlight-card">
-    <div class="emoji"><i class="lucide lucide-hourglass"></i></div>
-    <div class="big-number">~{{ "%.0f"|format(avg_age) }}</div>
-    <div class="label">{{ t.stat_avg_age_years }}</div>
+    {% if value['priced_bottles'] < total_bottles %}
+    <div class="note">{{ t.stat_priced_bottles.format(priced=value['priced_bottles'], total=total_bottles) }}</div>
+    {% endif %}
   </div>
   {% endif %}
 </div>
@@ -102,6 +102,227 @@
   </div>
 </div>
 {% endif %}
+
+
+<!-- ═══════ DRINKING STATUS ═══════ -->
+{% set status_total = status_bottles.values()|sum %}
+{% if status_total %}
+<div class="stat-grid">
+  <div class="stat-card">
+    <h2><i class="lucide lucide-hourglass"></i> {{ t.stat_drink_status }}</h2>
+    <div class="stat-body">
+      <div class="status-bar">
+        {% for status in drink_statuses %}
+        {% if status_bottles[status] %}
+        <div class="status-seg status-{{ status }} chart-hover" data-chart="status" data-key="{{ status }}"
+             style="flex-grow: {{ status_bottles[status] }}"></div>
+        {% endif %}
+        {% endfor %}
+      </div>
+      <div class="donut-legend">
+        {% for status in drink_statuses %}
+        <div class="donut-legend-item chart-hover" data-chart="status" data-key="{{ status }}">
+          <span class="donut-dot status-{{ status }}"></span>
+          <span class="donut-legend-label">{{ t['filter_dw_status_' ~ status] }}</span>
+          <span class="donut-legend-value">{{ status_bottles[status] }}</span>
+        </div>
+        {% endfor %}
+        {% if total_bottles > status_total %}
+        <div class="donut-legend-item">
+          <span class="donut-dot status-none"></span>
+          <span class="donut-legend-label">{{ t.stat_no_drink_window }}</span>
+          <span class="donut-legend-value">{{ total_bottles - status_total }}</span>
+        </div>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+
+  {% if open_first %}
+  <div class="stat-card">
+    <h2><i class="lucide lucide-clock"></i> {{ t.stat_open_first }}</h2>
+    <div class="stat-body">
+      <div class="wine-list">
+        {% for w in open_first %}
+        <a href="#" onclick="openWineById({{ w['id'] }}); return false;" class="wine-list-item wine-list-link">
+          {{ type_corner(w['type']) }}
+          <div class="rank"><span class="donut-dot status-{{ w['status'] }}" title="{{ t['filter_dw_status_' ~ w['status']] }}"></span></div>
+          <div class="wine-info">
+            <div class="wine-name">{{ w['name'] }}</div>
+            <div class="wine-detail">{% if w['year'] %}{{ w['year'] }} · {% endif %}{{ t['filter_dw_status_' ~ w['status']] }}</div>
+          </div>
+          <div class="wine-meta">{{ t.stat_drink_until.replace('{}', w['drink_until']|string) }}</div>
+        </a>
+        {% endfor %}
+      </div>
+    </div>
+  </div>
+  {% endif %}
+</div>
+{% endif %}
+
+
+<!-- ═══════ DRINK WINDOW CHART ═══════ -->
+{% if dw_chart %}
+{% set type_colors = {
+  'Rotwein': 'var(--wine-rotwein)', 'Weisswein': 'var(--wine-weisswein)',
+  'Rosé': 'var(--wine-rose)', 'Schaumwein': 'var(--wine-schaumwein)',
+  'Dessertwein': 'var(--wine-dessertwein)', 'Likörwein': 'var(--wine-likoerwein)',
+  'Anderes': 'var(--wine-anderes)'
+} %}
+<div class="stat-grid">
+  <div class="stat-card dw-chart-card">
+    <h2><i class="lucide lucide-calendar-range"></i> {{ t.stat_drink_windows }}</h2>
+    <div class="stat-body">
+      <p class="stat-subtitle">{{ t.stat_dw_subtitle }}</p>
+      {% set max_total = dw_chart|map(attribute='total')|max %}
+      {% set short_mobile = dw_chart | length > 5 %}
+      <div class="dw-chart">
+        {% for item in dw_chart %}
+        <div class="dw-bar-col{% if loop.first %} dw-current{% endif %}">
+          <div class="dw-bar-stack">
+            {% if item.total %}<div class="dw-bar-total">{{ item.total }}</div>{% endif %}
+            {% for type_name in dw_type_order %}
+            {% if item.counts.get(type_name, 0) > 0 %}
+            {% set h = (item.counts[type_name] / max_total * 88) | round %}
+            <div class="dw-bar-seg chart-hover"
+                 data-chart="dw" data-year="{{ item.year }}" data-key="{{ type_name }}"
+                 style="height:{{ h }}%; background:{{ type_colors.get(type_name, 'var(--wine-anderes)') }}">
+            </div>
+            {% endif %}
+            {% endfor %}
+          </div>
+          <div class="dw-bar-label">
+            {% if short_mobile %}
+            <span class="dw-yr-short-mobile">{{ item.year[2:] }}</span>
+            <span class="dw-yr-full-mobile">{{ item.year }}</span>
+            {% else %}
+            {{ item.year }}
+            {% endif %}
+          </div>
+        </div>
+        {% endfor %}
+      </div>
+      <div class="dw-legend">
+        {% for type_name in dw_type_order %}
+        <span class="dw-legend-item">
+          <span class="donut-dot" style="background:{{ type_colors.get(type_name, 'var(--wine-anderes)') }}"></span>
+          {{ type_name | wine_type }}
+        </span>
+        {% endfor %}
+      </div>
+    </div>
+  </div>
+</div>
+{% endif %}
+
+
+<!-- ═══════ STOCK HISTORY CHART ═══════ -->
+{% if stock_chart and stock_chart|length > 1 %}
+{% set sc_max = stock_chart|map(attribute='stock')|max %}
+{% set sc_min = stock_chart|map(attribute='stock')|min %}
+{% set sc_range = [sc_max - sc_min, 1]|max %}
+{% set sc_pad_top = (sc_range * 0.15)|round|int %}
+{% set sc_pad_bot = (sc_range * 0.1)|round|int %}
+{% set y_min = [sc_min - sc_pad_bot, 0]|max %}
+{% set y_range = (([sc_max + sc_pad_top - y_min, 1]|max) / 4)|round(0, 'ceil')|int * 4 %}
+{% set y_max = y_min + y_range %}
+{% set sc_step = 525 / (stock_chart|length - 1) %}
+<div class="stat-grid">
+  <div class="stat-card stock-chart-card">
+    <h2><i class="lucide lucide-chart-line"></i> {{ t.stat_stock_title }}</h2>
+    <div class="stat-body">
+      {% if forecast %}
+      <div class="stat-kpis">
+        <div class="stat-kpi">
+          <div class="stat-kpi-value">{{ "%.1f"|format(forecast.per_month) }}</div>
+          <div class="stat-kpi-label">{{ t.stat_consumed_per_month }}</div>
+        </div>
+        <div class="stat-kpi">
+          {% if forecast.reach_months < 24 %}
+          <div class="stat-kpi-value">~{{ forecast.reach_months|round|int }}</div>
+          <div class="stat-kpi-label">{{ t.stat_reach_months }}</div>
+          {% else %}
+          <div class="stat-kpi-value">~{{ (forecast.reach_months / 12)|round|int }}</div>
+          <div class="stat-kpi-label">{{ t.stat_reach_years }}</div>
+          {% endif %}
+        </div>
+      </div>
+      {% endif %}
+      <p class="stat-subtitle">{{ t.stat_stock_subtitle }}</p>
+      <div class="stock-chart-wrap">
+        <svg class="stock-chart-svg" viewBox="0 0 600 260" preserveAspectRatio="none">
+          <defs>
+            <linearGradient id="stockGrad" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="var(--accent)" stop-opacity="0.3"/>
+              <stop offset="100%" stop-color="var(--accent)" stop-opacity="0.03"/>
+            </linearGradient>
+          </defs>
+          <!-- Grid lines -->
+          {% for i in range(5) %}
+          {% set gy = 20 + i * 55 %}
+          <line x1="45" y1="{{ gy }}" x2="585" y2="{{ gy }}" stroke="var(--border)" stroke-width="0.5" stroke-dasharray="4,4"/>
+          <text x="40" y="{{ gy }}" text-anchor="end" dominant-baseline="central" fill="var(--muted)" font-size="11">{{ y_max - i * y_range // 4 }}</text>
+          {% endfor %}
+          <!-- Area fill + line (smoothed via JS) -->
+          <path class="stock-area-path" fill="url(#stockGrad)" d=""/>
+          <path class="stock-line-path" fill="none" stroke="var(--accent)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" d=""/>
+          <!-- Data points & invisible hover targets -->
+          {% for pt in stock_chart %}
+          {% set px = 60 + loop.index0 * ((525) / ([stock_chart|length - 1, 1]|max)) %}
+          {% set py = 20 + ((y_max - pt.stock) / y_range * 220) %}
+          <circle cx="{{ px }}" cy="{{ py|round }}" r="4" fill="var(--accent)" stroke="var(--bg)" stroke-width="2" class="stock-dot"/>
+          <circle cx="{{ px }}" cy="{{ py|round }}" r="18" fill="transparent" class="stock-hover-target"
+                  data-stock="{{ pt.stock }}" data-added="{{ pt.added }}" data-consumed="{{ pt.consumed }}" data-removed="{{ pt.removed }}" data-label="{{ pt.label }}"/>
+          {% endfor %}
+        </svg>
+        {% if flow_max %}
+        <div class="flow-chart">
+          {% for pt in stock_chart %}
+          {% set out = pt.consumed + pt.removed %}
+          <div class="flow-col" style="left: {{ ((60 + loop.index0 * sc_step) / 6)|round(2) }}%">
+            <div class="flow-up">
+              {% if pt.added %}
+              <span class="flow-value">+{{ pt.added }}</span>
+              <div class="flow-bar flow-added" style="height: {{ (pt.added / flow_max * 70)|round }}%"></div>
+              {% endif %}
+            </div>
+            <div class="flow-down">
+              {% if pt.consumed %}<div class="flow-bar flow-consumed" style="height: {{ (pt.consumed / flow_max * 70)|round }}%"></div>{% endif %}
+              {% if pt.removed %}<div class="flow-bar flow-removed" style="height: {{ (pt.removed / flow_max * 70)|round }}%"></div>{% endif %}
+              {% if out %}<span class="flow-value">-{{ out }}</span>{% endif %}
+            </div>
+          </div>
+          {% endfor %}
+        </div>
+        {% endif %}
+        <!-- X-axis labels -->
+        <div class="stock-chart-labels">
+          {% for pt in stock_chart %}
+          <span style="left: {{ ((60 + loop.index0 * sc_step) / 6)|round(2) }}%">{{ pt.label }}</span>
+          {% endfor %}
+        </div>
+        {% if flow_max %}
+        <div class="dw-legend">
+          <span class="dw-legend-item"><span class="donut-dot flow-added"></span>{{ t.stat_stock_added }}</span>
+          <span class="dw-legend-item"><span class="donut-dot flow-consumed"></span>{{ t.stat_stock_consumed }}</span>
+          {% if stock_chart|sum(attribute='removed') %}
+          <span class="dw-legend-item"><span class="donut-dot flow-removed"></span>{{ t.log_removed }}</span>
+          {% endif %}
+        </div>
+        {% endif %}
+        <!-- Tooltip -->
+        <div class="stock-tooltip" id="stockTooltip" style="display:none">
+          <div class="stock-tooltip-label"></div>
+          <div class="stock-tooltip-value"></div>
+          <div class="stock-tooltip-detail"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+{% endif %}
+
 
 <!-- ═══════ BAR CHARTS ═══════ -->
 <div class="stat-grid">
@@ -161,7 +382,6 @@
     <h2><i class="lucide lucide-earth"></i> {{ t.stat_top_regions }}</h2>
     <div class="stat-body">
       <div class="bar-list">
-        {% set region_total = top_regions|sum(attribute='qty') or 1 %}
         {% set max_region = (top_regions[0]['qty'] if top_regions else 1) or 1 %}
         {% for item in top_regions %}
         <div class="bar-item chart-hover" data-chart="region" data-key="{{ item['region'] }}">
@@ -169,7 +389,7 @@
           <div class="bar-track">
             <div class="bar-fill" style="width: {{ (item['qty'] / max_region * 100)|round }}%"></div>
           </div>
-          <div class="bar-value">{{ (item['qty'] / region_total * 100)|round }}%</div>
+          <div class="bar-value">{{ (item['qty'] / total_bottles * 100)|round|int }}%</div>
         </div>
         {% endfor %}
       </div>
@@ -178,68 +398,6 @@
   {% endif %}
 
 </div>
-
-
-<!-- ═══════ DRINK WINDOW CHART ═══════ -->
-{% if dw_chart %}
-{% set type_colors = {
-  'Rotwein': 'var(--wine-rotwein)', 'Weisswein': 'var(--wine-weisswein)',
-  'Rosé': 'var(--wine-rose)', 'Schaumwein': 'var(--wine-schaumwein)',
-  'Dessertwein': 'var(--wine-dessertwein)', 'Likörwein': 'var(--wine-likoerwein)',
-  'Anderes': 'var(--wine-anderes)'
-} %}
-<div class="stat-grid">
-  <div class="stat-card dw-chart-card">
-    <h2><i class="lucide lucide-calendar-range"></i> {{ t.stat_drink_windows }}</h2>
-    <div class="stat-body">
-      <p class="stat-subtitle">{{ t.stat_dw_subtitle }}</p>
-      {% set ns = namespace(max_total=0) %}
-      {% for item in dw_chart %}
-        {% set row_total = item.counts.values() | sum %}
-        {% if row_total > ns.max_total %}{% set ns.max_total = row_total %}{% endif %}
-      {% endfor %}
-      {% set short_desktop = dw_chart | length > 10 %}
-      {% set short_mobile = dw_chart | length > 5 %}
-      <div class="dw-chart">
-        {% for item in dw_chart %}
-        <div class="dw-bar-col{% if item.year == current_year %} dw-current{% endif %}">
-          <div class="dw-bar-stack">
-            {% for type_name in dw_type_order %}
-            {% if item.counts.get(type_name, 0) > 0 %}
-            {% set h = (item.counts[type_name] / ns.max_total * 100) | round %}
-            <div class="dw-bar-seg chart-hover"
-                 data-chart="dw" data-year="{{ item.year }}" data-key="{{ type_name }}"
-                 style="height:{{ h }}%; background:{{ type_colors.get(type_name, 'var(--wine-anderes)') }}">
-            </div>
-            {% endif %}
-            {% endfor %}
-          </div>
-          <div class="dw-bar-label">
-            {% if short_desktop %}
-            <span class="dw-yr-short">{{ item.year % 100 }}</span>
-            <span class="dw-yr-full">{{ item.year }}</span>
-            {% elif short_mobile %}
-            <span class="dw-yr-short-mobile">{{ item.year % 100 }}</span>
-            <span class="dw-yr-full-mobile">{{ item.year }}</span>
-            {% else %}
-            {{ item.year }}
-            {% endif %}
-          </div>
-        </div>
-        {% endfor %}
-      </div>
-      <div class="dw-legend">
-        {% for type_name in dw_type_order %}
-        <span class="dw-legend-item">
-          <span class="donut-dot" style="background:{{ type_colors.get(type_name, 'var(--wine-anderes)') }}"></span>
-          {{ type_name | wine_type }}
-        </span>
-        {% endfor %}
-      </div>
-    </div>
-  </div>
-</div>
-{% endif %}
 
 
 <!-- ═══════ LISTS ═══════ -->
@@ -252,7 +410,7 @@
       <div class="wine-list">
         {% for w in best_rated %}
         <a href="#" onclick="openWineById({{ w['id'] }}); return false;" class="wine-list-item wine-list-link">
-          {% if w['type'] %}<span class="type-corner type-{{ w['type']|lower|replace('é','e')|replace('ö','oe') }}"></span>{% endif %}
+          {{ type_corner(w['type']) }}
           <div class="rank">{{ loop.index }}</div>
           <div class="wine-info">
             <div class="wine-name">{{ w['name'] }}</div>
@@ -268,14 +426,13 @@
   </div>
   {% endif %}
 
-  {% if most_expensive or cheapest %}
+  {% if most_expensive %}
   <div class="stat-card">
     <h2><i class="lucide lucide-banknote"></i> {{ t.stat_price_overview }}</h2>
     <div class="stat-body">
       <div class="wine-list">
-        {% if most_expensive %}
         <a href="#" onclick="openWineById({{ most_expensive['id'] }}); return false;" class="wine-list-item wine-list-link">
-          {% if most_expensive['type'] %}<span class="type-corner type-{{ most_expensive['type']|lower|replace('é','e')|replace('ö','oe') }}"></span>{% endif %}
+          {{ type_corner(most_expensive['type']) }}
           <div class="rank"><i class="lucide lucide-trending-up"></i></div>
           <div class="wine-info">
             <div class="wine-name">{{ most_expensive['name'] }}</div>
@@ -283,10 +440,9 @@
           </div>
           <div class="wine-price">{{ currency }} {{ "%.2f"|format(most_expensive['price']) }}</div>
         </a>
-        {% endif %}
-        {% if cheapest %}
+        {% if cheapest['id'] != most_expensive['id'] %}
         <a href="#" onclick="openWineById({{ cheapest['id'] }}); return false;" class="wine-list-item wine-list-link">
-          {% if cheapest['type'] %}<span class="type-corner type-{{ cheapest['type']|lower|replace('é','e')|replace('ö','oe') }}"></span>{% endif %}
+          {{ type_corner(cheapest['type']) }}
           <div class="rank"><i class="lucide lucide-trending-down"></i></div>
           <div class="wine-info">
             <div class="wine-name">{{ cheapest['name'] }}</div>
@@ -295,16 +451,14 @@
           <div class="wine-price">{{ currency }} {{ "%.2f"|format(cheapest['price']) }}</div>
         </a>
         {% endif %}
-        {% if value and value['avg_price'] %}
         <div class="wine-list-item">
           <div class="rank">Ø</div>
           <div class="wine-info">
             <div class="wine-name">{{ t.stat_avg_price_label }}</div>
-            <div class="wine-detail">{{ t.stat_across_all }}</div>
+            <div class="wine-detail">{{ t.stat_priced_bottles.format(priced=value['priced_bottles'], total=total_bottles) }}</div>
           </div>
-          <div class="wine-price">{{ currency }} {{ "%.2f"|format(value['avg_price']) }}</div>
+          <div class="wine-price">{{ currency }} {{ "%.2f"|format(value['total_value'] / value['priced_bottles']) }}</div>
         </div>
-        {% endif %}
       </div>
     </div>
   </div>
@@ -313,87 +467,32 @@
 </div>
 
 
-<!-- ═══════ RECENT ═══════ -->
-{% if recent %}
+<!-- ═══════ MISSING DETAILS ═══════ -->
+{% if missing_details %}
 <div class="stat-grid">
   <div class="stat-card">
-    <h2><i class="lucide lucide-clock"></i> {{ t.stat_recently_added }}</h2>
+    <h2><i class="lucide lucide-pencil"></i> {{ t.stat_missing_details }}</h2>
     <div class="stat-body">
-      <div class="wine-list">
-        {% for w in recent %}
-        <a href="#" onclick="openWineById({{ w['id'] }}); return false;" class="wine-list-item wine-list-link">
-          {% if w['type'] %}<span class="type-corner type-{{ w['type']|lower|replace('é','e')|replace('ö','oe') }}"></span>{% endif %}
-          <div class="rank">{{ loop.index }}</div>
-          <div class="wine-info">
-            <div class="wine-name">{{ w['name'] }}</div>
-            <div class="wine-detail">
-              {% if w['year'] %}{{ w['year'] }}{% endif %}
-              {% if w['added'] %} · {{ w['added'] | format_date }}{% endif %}
+      {% for label, wines in missing_details %}
+      <details class="missing-item">
+        <summary>
+          <span class="missing-label">{{ t[label] }}</span>
+          <span class="missing-count">{{ wines|length }}</span>
+          <i class="lucide lucide-chevron-down"></i>
+        </summary>
+        <div class="wine-list">
+          {% for w in wines %}
+          <a href="#" onclick="openWineById({{ w['id'] }}); return false;" class="wine-list-item wine-list-link">
+            {{ type_corner(w['type']) }}
+            <div class="wine-info">
+              <div class="wine-name">{{ w['name'] }}</div>
+              {% if w['year'] %}<div class="wine-detail">{{ w['year'] }}</div>{% endif %}
             </div>
-          </div>
-        </a>
-        {% endfor %}
-      </div>
-    </div>
-  </div>
-</div>
-{% endif %}
-
-<!-- ═══════ STOCK HISTORY CHART ═══════ -->
-{% if stock_chart and stock_chart|length > 1 %}
-{% set sc_max = stock_chart|map(attribute='stock')|max %}
-{% set sc_min = stock_chart|map(attribute='stock')|min %}
-{% set sc_range = [sc_max - sc_min, 1]|max %}
-{% set sc_pad_top = (sc_range * 0.15)|round|int %}
-{% set sc_pad_bot = (sc_range * 0.1)|round|int %}
-{% set y_max = sc_max + sc_pad_top %}
-{% set y_min = [sc_min - sc_pad_bot, 0]|max %}
-{% set y_range = [y_max - y_min, 1]|max %}
-<div class="stat-grid">
-  <div class="stat-card stock-chart-card">
-    <h2><i class="lucide lucide-chart-line"></i> {{ t.stat_stock_title }}</h2>
-    <div class="stat-body">
-      <p class="stat-subtitle">{{ t.stat_stock_subtitle }}</p>
-      <div class="stock-chart-wrap">
-        <svg class="stock-chart-svg" viewBox="0 0 600 260" preserveAspectRatio="none">
-          <defs>
-            <linearGradient id="stockGrad" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stop-color="var(--accent)" stop-opacity="0.3"/>
-              <stop offset="100%" stop-color="var(--accent)" stop-opacity="0.03"/>
-            </linearGradient>
-          </defs>
-          <!-- Grid lines -->
-          {% for i in range(5) %}
-          {% set gy = 20 + i * 55 %}
-          <line x1="45" y1="{{ gy }}" x2="585" y2="{{ gy }}" stroke="var(--border)" stroke-width="0.5" stroke-dasharray="4,4"/>
-          {% set label_val = (y_max - (i / 4) * y_range)|round|int %}
-          <text x="40" y="{{ gy + 4 }}" text-anchor="end" fill="var(--muted)" font-size="11">{{ label_val }}</text>
-          {% endfor %}
-          <!-- Area fill + line (smoothed via JS) -->
-          <path class="stock-area-path" fill="url(#stockGrad)" d=""/>
-          <path class="stock-line-path" fill="none" stroke="var(--accent)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" d=""/>
-          <!-- Data points & invisible hover targets -->
-          {% for pt in stock_chart %}
-          {% set px = 60 + loop.index0 * ((525) / ([stock_chart|length - 1, 1]|max)) %}
-          {% set py = 20 + ((y_max - pt.stock) / y_range * 220) %}
-          <circle cx="{{ px }}" cy="{{ py|round }}" r="4" fill="var(--accent)" stroke="var(--bg)" stroke-width="2" class="stock-dot"/>
-          <circle cx="{{ px }}" cy="{{ py|round }}" r="18" fill="transparent" class="stock-hover-target"
-                  data-stock="{{ pt.stock }}" data-added="{{ pt.added }}" data-consumed="{{ pt.consumed }}" data-label="{{ pt.label }}"/>
-          {% endfor %}
-        </svg>
-        <!-- X-axis labels -->
-        <div class="stock-chart-labels">
-          {% for pt in stock_chart %}
-          <span>{{ pt.label }}</span>
+          </a>
           {% endfor %}
         </div>
-        <!-- Tooltip -->
-        <div class="stock-tooltip" id="stockTooltip" style="display:none">
-          <div class="stock-tooltip-label"></div>
-          <div class="stock-tooltip-value"></div>
-          <div class="stock-tooltip-detail"></div>
-        </div>
-      </div>
+      </details>
+      {% endfor %}
     </div>
   </div>
 </div>
@@ -426,7 +525,8 @@
 var WINE_DATA = {
   byType: {{ wines_by_type | tojson }},
   byRegion: {{ wines_by_region | tojson }},
-  byDW: {{ dw_wine_names | tojson }}
+  byDW: {{ dw_wine_names | tojson }},
+  byStatus: {{ wines_by_status | tojson }}
 };
 var WINE_TYPE_NAMES = {{ type_translations | tojson }};
 var TOOLTIP_MORE = {{ t.stat_tooltip_more | tojson }};
@@ -437,6 +537,18 @@ var AUTH_READONLY = {{ auth_readonly | tojson }};
 </script>
 {% include '_wine_edit_modal.html' %}
 <script>
+var touchStartPoint = null;
+document.addEventListener('touchstart', function(e) {
+  touchStartPoint = [e.touches[0].clientX, e.touches[0].clientY];
+}, { passive: true });
+
+function isTap(e) {
+  var end = e.changedTouches[0];
+  return touchStartPoint !== null
+    && Math.abs(end.clientX - touchStartPoint[0]) < 10
+    && Math.abs(end.clientY - touchStartPoint[1]) < 10;
+}
+
 (function() {
   var tip = document.getElementById('chartTooltip');
   if (!tip) return;
@@ -450,6 +562,7 @@ var AUTH_READONLY = {{ auth_readonly | tojson }};
     var key = el.dataset.key;
     if (chart === 'type') return { title: WINE_TYPE_NAMES[key] || key, wines: WINE_DATA.byType[key] || [] };
     if (chart === 'region') return { title: key, wines: WINE_DATA.byRegion[key] || [] };
+    if (chart === 'status') return { title: T['filter_dw_status_' + key], wines: WINE_DATA.byStatus[key] };
     if (chart === 'dw') {
       var yr = el.dataset.year;
       var dwYear = WINE_DATA.byDW[yr] || {};
@@ -533,7 +646,8 @@ var AUTH_READONLY = {{ auth_readonly | tojson }};
   });
 
   // Mobile: tap to show, tap elsewhere to dismiss
-  document.addEventListener('touchstart', function(e) {
+  document.addEventListener('touchend', function(e) {
+    if (!isTap(e)) return;
     var el = e.target.closest('.chart-hover');
     if (el) {
       e.preventDefault();
@@ -542,7 +656,7 @@ var AUTH_READONLY = {{ auth_readonly | tojson }};
     } else if (!tip.contains(e.target)) {
       hideTip();
     }
-  }, { passive: false });
+  });
 })();
 
 // ── Stock Chart: smooth Bézier curve ──
@@ -598,18 +712,21 @@ document.addEventListener('DOMContentLoaded', function() {
   var T_BOTTLES = {{ t.stat_stock_bottles|tojson }};
   var T_ADDED = {{ t.stat_stock_added|tojson }};
   var T_CONSUMED = {{ t.stat_stock_consumed|tojson }};
+  var T_REMOVED = {{ t.log_removed|tojson }};
 
   document.querySelectorAll('.stock-hover-target').forEach(function(el) {
     function show() {
       var stock = el.getAttribute('data-stock');
       var added = el.getAttribute('data-added');
       var consumed = el.getAttribute('data-consumed');
+      var removed = el.getAttribute('data-removed');
       var label = el.getAttribute('data-label');
       lblEl.textContent = label;
       valEl.textContent = stock + ' ' + T_BOTTLES;
       var parts = [];
       if (parseInt(added) > 0) parts.push('+' + added + ' ' + T_ADDED);
       if (parseInt(consumed) > 0) parts.push('-' + consumed + ' ' + T_CONSUMED);
+      if (parseInt(removed) > 0) parts.push('-' + removed + ' ' + T_REMOVED);
       detEl.textContent = parts.join('  ·  ');
       var svg = wrap.querySelector('svg');
       var rect = svg.getBoundingClientRect();
@@ -634,14 +751,18 @@ document.addEventListener('DOMContentLoaded', function() {
     function hide() { tip.classList.remove('visible'); setTimeout(function() { if (!tip.classList.contains('visible')) tip.style.display = 'none'; }, 200); }
     el.addEventListener('mouseenter', show);
     el.addEventListener('mouseleave', hide);
-    el.addEventListener('touchstart', function(e) { e.preventDefault(); show(); }, { passive: false });
+    el.addEventListener('touchend', function(e) {
+      if (!isTap(e)) return;
+      e.preventDefault();
+      show();
+    });
   });
-  document.addEventListener('touchstart', function(e) {
-    if (!e.target.closest('.stock-hover-target') && !tip.contains(e.target)) {
+  document.addEventListener('touchend', function(e) {
+    if (isTap(e) && !e.target.closest('.stock-hover-target') && !tip.contains(e.target)) {
       tip.classList.remove('visible');
       tip.style.display = 'none';
     }
-  }, { passive: true });
+  });
 })();
 </script>
 
@@ -772,8 +893,6 @@ function initGlobe() {
 window._onThemeApplied = () => initGlobe();
 initGlobe();
 </script>
-
-{% include '_chat_panel.html' %}
 
 <nav class="bottom-tab-bar">
   <a class="tab-item" href="{{ ingress }}/">
