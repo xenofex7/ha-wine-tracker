@@ -3217,6 +3217,12 @@ def chat_wine_fields(db):
     return [f for f in CHAT_WINE_FIELDS if f in stored]
 
 
+CHAT_SWISS_SPELLING = (
+    ' Write standard German with Swiss spelling: always "ss", never "\u00df" '
+    '(for example "Weisswein", "gross", "ausser"). Do not write in dialect.'
+)
+
+
 def build_chat_system_prompt(db):
     """Assemble what every chat request sends: instructions, language, date, cellar and its rules."""
     cellar_text, wine_count = _build_wine_cellar_context(chat_wine_fields(db))
@@ -3225,9 +3231,10 @@ def build_chat_system_prompt(db):
         "es": "Spanish", "pt": "Portuguese", "nl": "Dutch",
     }
     lang_name = lang_map.get(LANG, "English")
+    spelling = CHAT_SWISS_SPELLING if LANG == "de" else ""
     return (
         f"{chat_instructions(db)}\n\n"
-        f"ALWAYS respond in {lang_name}.\n\n"
+        f"ALWAYS respond in {lang_name}.{spelling}\n\n"
         f"Today's date is {date.today().isoformat()}.\n\n"
         f"The user's wine cellar currently contains {wine_count} wines (only in-stock bottles). "
         "One line per wine, field labels in the app's language:\n"

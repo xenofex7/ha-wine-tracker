@@ -1328,6 +1328,22 @@ class TestChatContext:
 
     @patch("app._call_chat")
     @patch("app.load_options")
+    def test_german_answers_use_swiss_spelling(self, mock_opts, mock_chat, client, monkeypatch):
+        import app as wine_app
+        mock_opts.return_value = self.CHAT_OPTS
+
+        monkeypatch.setattr(wine_app, "LANG", "de")
+        german = self._sent_system_prompt(client, mock_chat)
+        monkeypatch.setattr(wine_app, "LANG", "fr")
+        french = self._sent_system_prompt(client, mock_chat)
+
+        assert 'ALWAYS respond in German. Write standard German with Swiss spelling: always "ss", never "\u00df"' in german
+        assert "Do not write in dialect.\n\nToday's date is" in german
+        assert "ALWAYS respond in French.\n\nToday's date is" in french
+        assert "Swiss" not in french
+
+    @patch("app._call_chat")
+    @patch("app.load_options")
     def test_edit_mode_block_follows_custom_instructions(self, mock_opts, mock_chat, client):
         mock_opts.return_value = self.CHAT_OPTS
         mock_chat.return_value = "ok"
