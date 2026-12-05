@@ -1946,6 +1946,7 @@ html[data-theme="homeassistant"]:not(.light) .toggle-slider { background: #76767
 .wine-list-item {
   display: flex; align-items: center; gap: .75rem;
   padding: .5rem .6rem; background: var(--bg);
+  border: 1px solid var(--border);
   border-radius: 8px; position: relative; overflow: hidden;
 }
 .wine-list-item .rank {
@@ -1977,7 +1978,8 @@ a.wine-list-link { text-decoration: none; color: inherit; transition: background
 .missing-item + .missing-item { margin-top: .6rem; }
 .missing-item summary {
   display: flex; align-items: center; gap: .75rem;
-  padding: .6rem; background: var(--bg); border-radius: 8px;
+  padding: .6rem; background: var(--bg);
+  border: 1px solid var(--border); border-radius: 8px;
   font-size: .85rem; font-weight: 600; cursor: pointer; list-style: none;
   transition: background .15s;
 }
