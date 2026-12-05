@@ -970,6 +970,19 @@ class TestChatPage:
         assert "closeChatSidebar()" in function_body("onChatSessionChanged")
         assert "classList.remove('sidebar-open')" in function_body("closeChatSidebar")
 
+    def test_page_sends_the_thread_when_recording_is_off(self, client):
+        """Without recording the server has no stored messages to load, so
+        both request forms carry the conversation kept in the page."""
+        chat_js = client.get("/static/chat.js").data.decode()
+        send = chat_js[chat_js.find("function sendChatMessage()"):]
+        send = send[:send.find("\n}")]
+
+        assert "payload.history = _chatHistory.slice(-20);" in send
+        assert "fd.append('history', JSON.stringify(_chatHistory.slice(-20)));" in send
+        assert "_chatHistory.push({role: 'user', content: text}, {role: 'assistant', content: data.response});" in send
+        clear = chat_js[chat_js.find("function clearChatMessages()"):]
+        assert "_chatHistory = [];" in clear[:clear.find("\n}")]
+
     def test_wine_changes_wait_for_the_confirm_button(self, client):
         """The chat only renders a proposal; the action endpoint is reached
         from the confirm button alone."""

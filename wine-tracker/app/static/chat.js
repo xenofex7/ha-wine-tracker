@@ -1,5 +1,6 @@
 var _chatSessionId = null;
 var _chatSending = false;
+var _chatHistory = [];
 var _chatImageFile = null;
 var _sommelierWines = [];
 var CHAT_SUGGESTIONS = ['chat_suggest_dinner', 'chat_suggest_drink_soon', 'chat_suggest_gaps'];
@@ -68,6 +69,7 @@ function removeChatLoading() {
 }
 
 function clearChatMessages() {
+  _chatHistory = [];
   var container = document.getElementById('chatMessages');
   var html = '<div class="chat-welcome">'
     + '<img class="sommelier-welcome-logo" src="' + INGRESS + '/static/logo.png" alt="">'
@@ -212,6 +214,7 @@ function loadChatSession(sessionId) {
       clearChatMessages();
       if (data.messages && data.messages.length > 0) {
         data.messages.forEach(function(msg) {
+          _chatHistory.push({role: msg.role, content: msg.content});
           if (msg.image_path && msg.role === 'user') {
             appendChatMessage(msg.role, '<img class="chat-msg-thumb" src="' + INGRESS + '/uploads/' + encodeURI(msg.image_path) + '" alt="">\n' + escapeHtml(msg.content), true);
           } else {
@@ -399,14 +402,20 @@ function sendChatMessage() {
     fd.append('message', text);
     fd.append('image', _chatImageFile);
     if (chatRecOn && _chatSessionId) fd.append('session_id', _chatSessionId);
-    if (!chatRecOn) fd.append('save', 'false');
+    if (!chatRecOn) {
+      fd.append('save', 'false');
+      fd.append('history', JSON.stringify(_chatHistory.slice(-20)));
+    }
     if (editWines) fd.append('edit_wines', 'true');
     fetchOpts.body = fd;
     removeChatImage();
   } else {
     var payload = {message: text};
     if (chatRecOn && _chatSessionId) payload.session_id = _chatSessionId;
-    if (!chatRecOn) payload.save = false;
+    if (!chatRecOn) {
+      payload.save = false;
+      payload.history = _chatHistory.slice(-20);
+    }
     if (editWines) payload.edit_wines = true;
     fetchOpts.headers = {'Content-Type': 'application/json'};
     fetchOpts.body = JSON.stringify(payload);
@@ -418,6 +427,7 @@ function sendChatMessage() {
     removeChatLoading();
     if (data.ok) {
       appendChatMessage('assistant', data.response);
+      _chatHistory.push({role: 'user', content: text}, {role: 'assistant', content: data.response});
       if (data.session_id && chatRecOn) {
         _chatSessionId = data.session_id;
       }

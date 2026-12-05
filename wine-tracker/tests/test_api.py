@@ -1885,6 +1885,25 @@ class TestChatRecordingToggle:
         assert len(chat_entries) == 0
 
 
+    @patch("app._call_chat")
+    @patch("app.load_options")
+    def test_unrecorded_chat_keeps_its_thread_through_sent_history(self, mock_opts, mock_chat, client, db):
+        """With recording off nothing is stored, so the page sends the
+        conversation so far and the provider must receive it."""
+        mock_opts.return_value = self.CHAT_OPTS
+        mock_chat.return_value = "Dann den Barolo."
+        history = [
+            {"role": "user", "content": "Was passt zu Risotto?"},
+            {"role": "assistant", "content": "Eher rot oder weiss?"},
+        ]
+
+        resp = client.post("/api/chat", json={"message": "Rot", "save": False, "history": history})
+
+        assert resp.status_code == 200
+        assert mock_chat.call_args[0][1] == history + [{"role": "user", "content": "Rot"}]
+        assert db.execute("SELECT COUNT(*) FROM chat_messages").fetchone()[0] == 0
+
+
 # ── Chat Wine Editing ────────────────────────────────────────────────────────
 
 class TestChatWineEditing:
