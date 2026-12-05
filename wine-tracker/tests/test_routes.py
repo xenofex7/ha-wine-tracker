@@ -911,6 +911,27 @@ class TestStatsPage:
         assert labels == [4, 3, 2, 1, 0]
         assert 'data-stock="3"' in chart
 
+    @pytest.mark.parametrize("lang", ["de", "en", "fr", "it", "es", "pt", "nl"])
+    def test_stats_renders_every_section_in_every_language(self, client, db, monkeypatch, lang):
+        import app as wine_app
+        from translations import TRANSLATIONS
+        monkeypatch.setattr(wine_app, "LANG", lang)
+        monkeypatch.setattr(wine_app, "T", TRANSLATIONS[lang])
+        self._add_drink_window_wines(client)
+        resp = client.post("/add", data={"name": "Priced", "quantity": "9", "price": "1500"}, headers=AJAX)
+        client.post(f"/edit/{json.loads(resp.data)['wine']['id']}", data={
+            "name": "Priced", "quantity": "4", "price": "1500",
+        }, headers=AJAX)
+        self._age_history(db, 100)
+
+        resp = client.get("/stats")
+        html = resp.data.decode()
+        assert resp.status_code == 200
+        for marker in ('class="status-bar"', 'class="wine-meta"', 'class="dw-chart"', 'class="stat-kpis"',
+                       'class="flow-chart"', 'class="note"', 'class="missing-item"'):
+            assert marker in html
+        assert "{" not in html.split('class="highlights"', 1)[1].split('id="chartTooltip"', 1)[0]
+
     def test_stats_chart_taps_do_not_block_scrolling(self, client, sample_wine):
         html = client.get("/stats").data.decode()
         assert "passive: false" not in html
