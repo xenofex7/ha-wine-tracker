@@ -116,6 +116,7 @@ ha-wine-tracker/
 ├── docs/                  # Landing page (GitHub Pages)
 │   ├── index.html         # Main landing page
 │   ├── site.css           # Landing page styles
+│   ├── 404.html           # Not-found page
 │   └── llms.txt           # This file
 ├── docker/                # Docker standalone setup
 │   └── docker-compose.yml

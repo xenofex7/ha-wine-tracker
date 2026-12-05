@@ -6,7 +6,9 @@
 >
 > **For codegen + audits:** The machine-readable token layer lives in the JSONC block under `## Tokens (machine-readable)`. Audits read that block, not the prose.
 >
-> Out of scope: `docs/index.html` (landing page, own token set) and `wine-tracker-dev/` (generated mirror).
+> The landing page (`docs/`) is a separate, dark-only system with its own token set. It is specified in `## Website` and in the `website` key of the token block; the app rules above that section do not apply to it.
+>
+> Out of scope: `wine-tracker-dev/` (generated mirror).
 
 ## Overview
 
@@ -90,7 +92,25 @@ Wine Tracker is a Flask app with classic server rendering and a hand-written CSS
     "motionMs":  { "hoverColor": 150, "standard": 200, "layout": 250, "fade": 400 },
     "shadow":    { "elevation": "var(--shadow)", "floating": "0 8px 24px rgba(0,0,0,.4)", "toast": "0 4px 16px rgba(0,0,0,.3)" }
   },
-  "breakpoints": { "phone": 500, "mobileNav": 600, "modalWide": 700, "chatSidebar": 768, "navCollapse": 800, "tableTrim": 900 }
+  "breakpoints": { "phone": 500, "mobileNav": 600, "modalWide": 700, "chatSidebar": 768, "navCollapse": 800, "tableTrim": 900 },
+  // landing page (docs/site.css), dark only, independent of the app themes
+  "website": {
+    "colors": {
+      "bg": "#110a0c", "bgRaised": "#1c1215", "bgSunken": "#0b0607",
+      "line": "rgba(255,255,255,.08)", "tint": "rgba(255,255,255,.08)", "tintHover": "rgba(255,255,255,.12)",
+      "text": "#f3eced", "muted": "#b8a6aa", "codeText": "#e7dadd", "link": "#fda4af",
+      "bright": "#fff", "onBright": "#1c0f13",
+      "wine": "#be123c", "crimson": "#e11d48", "rose": "#fb7185", "gold": "#f5b14c",
+      "overlayStrong": "rgba(0,0,0,.92)"
+    },
+    "radius":   { "container": "18px", "band": "28px", "code": "12px", "inlineCode": "6px", "pill": "999px" },
+    "layout":   { "maxWidth": "1120px", "sectionPadding": "96px 24px", "sectionPaddingMobile": "72px 20px", "shotMaxWidth": "1040px" },
+    "fontSize": { "body": "17px", "h1": "clamp(44px, 7vw, 80px)", "h2": "clamp(32px, 4.5vw, 48px)", "h3": "19px", "lead": "clamp(18px, 2.2vw, 21px)", "small": "14px" },
+    "fontWeight": [400, 600, 650, 750, 800],
+    "shadow":   { "shot": "0 40px 120px rgba(0,0,0,.6), 0 0 0 1px rgba(255,255,255,.03)", "lightbox": "0 0 40px rgba(0,0,0,.6)" },
+    "breakpoints": { "stack": 860, "featuresTwoColumns": 1040 },
+    "screenshots": { "viewport": "1280x800", "deviceScaleFactor": 2, "pixels": "2560x1600", "formats": ["webp", "png"] }
+  }
 }
 ```
 
@@ -259,6 +279,74 @@ html.light {
 }
 ```
 
+## Website
+
+The landing page in `docs/` (`index.html`, `404.html`, `site.css`) is served by GitHub Pages from `main` at `https://xenofex7.github.io/ha-wine-tracker/`. It is static, dark only and shares no CSS with the app. Its tokens are the `website` key of the token block and live as custom properties in the `:root` of `site.css`.
+
+### Rules
+
+- **No third-party requests.** Fonts, scripts, styles and images come from `docs/`. No webfonts, no CDN, no analytics, no embeds. The only script is the inline one for the lightbox and the copy button.
+- **Tokens instead of literals.** Colors in `site.css` reference a custom property. Alpha steps of `--wine` and `--gold` (glows, button shadows) and the glass navigation are built with `color-mix()` from the token. The two black shadows (`shot`, `lightbox`) are the only literals outside `:root`.
+- **No eyebrows.** A section opens with its `h2`, without an uppercase label above it.
+- **No icon cards.** Features are text in a grid with divider lines. Inline SVG icons and tinted icon tiles are not used.
+- **Buttons are links that lead somewhere.** Nothing is announced with a button-shaped element that is not clickable.
+- **Copy:** English, short sentences, no superlatives and no stock phrases ("Everything you need"). Numbers as digits.
+
+### Colors
+
+| Token | Value | Role |
+|---|---|---|
+| `--bg` | `#110a0c` | page canvas |
+| `--bg-raised` | `#1c1215` | install cards, privacy band |
+| `--bg-sunken` | `#0b0607` | code block |
+| `--line` | white 8% | 1px borders and divider lines |
+| `--tint` / `--tint-hover` | white 8% / 12% | secondary button, pills, inline code, copy button |
+| `--text` | `#f3eced` | headings and body |
+| `--muted` | `#b8a6aa` | secondary text, navigation, lists |
+| `--code-text` | `#e7dadd` | code block text |
+| `--link` | `#fda4af` | links, hover `--bright` |
+| `--bright` / `--on-bright` | `#fff` / `#1c0f13` | primary button surface and its text |
+| `--wine` | `#be123c` | glows and button shadows, only through `color-mix()` |
+| `--rose`, `--crimson`, `--gold` | `#fb7185`, `#e11d48`, `#f5b14c` | gradient text; `--rose` and `--gold` also color keys and strings in the code block |
+| `--overlay-strong` | black 92% | lightbox backdrop |
+
+Contrast (computed 2026-12-05): `--text` 16.8:1 and `--muted` 8.5:1 on `--bg`, `--muted` 7.9:1 on `--bg-raised`, `--link` 10.4:1 on `--bg`, `--on-bright` 18.6:1 on `--bright`, in the code block `--rose` 7.5:1 and `--gold` 10.8:1 on `--bg-sunken`. The gradient text is only used on `h1` and `h2`.
+
+### Typography & Layout
+
+- **Font:** system stack (`-apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", Arial, sans-serif`), body `17px/1.6`; code in `ui-monospace`.
+- **Headings:** `h1` `clamp(44px, 7vw, 80px)/800`, `h2` `clamp(32px, 4.5vw, 48px)/750`, `h3` `19px/650`, line-height 1.1, letter-spacing `-0.02em`. One `h1` per page; `.gradient` highlights at most one phrase per heading.
+- **Sections:** `.section` with max-width 1120px and padding `96px 24px` (`72px 20px` up to 860px). `.section-head` centers `h2` and one sentence at max 680px.
+- **Breakpoints:** up to 860px everything stacks into one column and the changelog link leaves the navigation; 861-1040px the feature grid has 2 columns.
+- **Motion:** only the primary button lifts by 1px (150ms) and anchors scroll smoothly; both are off under `prefers-reduced-motion`.
+
+### Components
+
+- **Navigation** (`.nav`): sticky glass bar (`--bg` at 80% + 16px blur, 1px `--line` below), brand with the 40px icon on the left, text links in `--muted` on the right.
+- **Hero** (`.hero`): centered icon (112px, r26), `h1`, `.lead`, `.actions`, `.meta`, then the main screenshot. Two blurred radial glows from `--wine` and `--gold` sit behind it.
+- **Buttons** (`.button`): pill, `14px 26px`, `16px/600`. Primary `--bright` with `--on-bright` text and a wine-colored shadow, secondary `--tint` with 1px `--line`. One primary per button group.
+- **Screenshot** (`.shot`): link around a `<picture>` (WebP source, PNG fallback), r18, 1px `--line`, `shot` shadow, max-width 1040px. A click opens the lightbox (`<dialog>`, backdrop `--overlay-strong`); a click on it closes it.
+- **Split** (`.split`, `.split.reverse`): text column and screenshot in the ratio 1 : 1.25, 64px gap. Text is `h2`, one paragraph and up to 3 bullet points in `--muted`.
+- **Feature grid** (`.features`, `.feature`): 3 columns with a 48px column gap. Every cell is an `h3` plus one paragraph (`15.5px`, `--muted`) below a 1px `--line` divider, padding `28px 0 36px`. No background, no border box, no icon.
+- **Privacy band** (`.privacy-band`): one raised block (r28, `--bg-raised`, wine glow from the top edge) with `h2`, one paragraph and `.pill` facts. Every pill states something the app verifiably does or does not do.
+- **Install cards** (`.install .card`): the only cards on the page (`--bg-raised`, 1px `--line`, r18, padding 36px), because each one groups steps with an action. Numbered steps in `--muted`.
+- **Code block** (`.code`): `--bg-sunken`, r12, header row with file name and copy button, `pre` in `13.5px` with keys in `--rose` and strings in `--gold`.
+- **Footer** (`.footer`): 1px `--line` on top, license line on the left, text links on the right, `14px` in `--muted`.
+- **404** (`404.html`): navigation, a hero without screenshot (`.not-found`) with icon, `h1`, one sentence and 2 buttons back to the start page and to GitHub, and the footer. All paths are absolute (`/ha-wine-tracker/...`) because GitHub Pages serves the file for any unknown path depth.
+
+### Screenshots
+
+- Taken from the running app in the noir theme, dark mode, English UI, at a 1280x800 viewport with device scale factor 2, which gives 2560x1600 pixels. The widest slot is 1040 CSS pixels, so every screenshot stays above 2x.
+- Stored in `docs/assets/` as `YYMMDD_<screen>_screen.webp` plus a `.png` of the same name; `<picture>` serves the WebP. `width` and `height` on the `<img>` match the file.
+- Every screenshot has an `alt` text that names what is visible. Screenshots below the hero carry `loading="lazy"`.
+- A UI change that is visible in a screenshot means retaking it with the release.
+
+### Metadata
+
+- `index.html` carries title, description, canonical URL, Open Graph and Twitter tags including `og:locale` (`en_US`), `og:image:alt` and `twitter:image:alt`, and a `SoftwareApplication` JSON-LD block. The share image is `assets/og-image.jpg` at 1200x630.
+- `sitemap.xml` lists the start page only. `404.html` carries `noindex` and stays out of the sitemap.
+- `scripts/deploy.sh` bumps the Docker image tag in `index.html` and `llms.txt` and the `lastmod` in `sitemap.xml` with every release.
+
 ## Known Gaps & Migration
 
 Prioritized list - to be worked off the next time the spot is touched, not as a big bang:
@@ -274,7 +362,7 @@ Prioritized list - to be worked off the next time the spot is touched, not as a 
 9. ~~**Dead code**~~ **Done (2026-12-03):** `.qty-btn/.qty-controls`, `.step-link`, `.theme-segmented/.theme-seg-btn` and the `a.btn-cancel[href*="logout"]` selector removed; `--text-muted` (stats SVG) → `--muted`, `--bg-soft` (import chip) → `--empty`.
 10. ~~**Toast unification**~~ **Done (2026-12-03):** one `.app-toast` recipe (default surface, `.success` gold, `.error` danger text) used by the undo/error toast, `appToast` and the reload toast; `.reload-toast.neutral` dropped; mobile offset `calc(56px + safe-area + 1rem)` above the tab bar.
 11. ~~**Page-level special styles**~~ **Done (2026-12-03):** the inline `<style>` blocks of `login.html`, `timeline.html` and `_import_preview_modal.html` moved into `style.css` (px spacings → rem, `100vh` → `100dvh`, dead `var(--x, #hex)` fallbacks dropped).
-12. **Not validated:** the landing page (`docs/`) deliberately stays its own system; `design.html` (living styleguide) is not yet rebuilt on the Wine Tracker tokens; the gold glow uses classic gold instead of `--gold` (decision open: per theme or fixed).
+12. **Not validated:** ~~the landing page (`docs/`)~~ specified in `## Website` (2026-12-05); `design.html` (living styleguide) is not yet rebuilt on the Wine Tracker tokens; the gold glow uses classic gold instead of `--gold` (decision open: per theme or fixed).
 
 Added after the consistency audit of 2026-10-18 (three agents: tokens/scales, components, hardcodes/a11y):
 
