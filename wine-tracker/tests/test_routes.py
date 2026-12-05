@@ -1845,6 +1845,34 @@ class TestSearchField:
         assert re.search(r"^\.search-wrap input:focus-visible \{ box-shadow: none; \}", css, re.M)
 
 
+class TestClippedText:
+    @patch("app.load_options")
+    def test_every_page_gets_hover_titles_for_cut_off_text(self, mock_opts, client):
+        """One listener in the shared script names any ellipsis-clipped text on
+        hover, so no template has to carry a title for it."""
+        mock_opts.return_value = {
+            "currency": "CHF", "language": "en",
+            "ai_provider": "anthropic", "anthropic_api_key": "sk-test",
+        }
+        js = client.get("/static/theme.js").data.decode()
+        listener = js[js.find("function titleClippedText("):js.find("// ── Settings modal tabs")]
+
+        assert "var clipped = el.scrollWidth > el.clientWidth;" in listener
+        assert "document.addEventListener('mouseover'" in listener
+        assert "if (getComputedStyle(el).textOverflow === 'ellipsis') return titleClippedText(el);" in listener
+        for page in ("/", "/chat", "/timeline", "/stats"):
+            assert "/static/theme.js" in client.get(page).data.decode()
+
+    def test_only_its_own_titles_are_replaced_or_removed(self, client):
+        js = client.get("/static/theme.js").data.decode()
+        body = js[js.find("function titleClippedText("):]
+        body = body[:body.find("\n}")]
+
+        assert "if (clipped && (ownTitle || !el.title))" in body
+        assert "else if (!clipped && ownTitle)" in body
+        assert "el.removeAttribute('title');" in body
+
+
 class TestVendoredLibraries:
     """The UI works without internet access: no script or style comes from a CDN."""
 
