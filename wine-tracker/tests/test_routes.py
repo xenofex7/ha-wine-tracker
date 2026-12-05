@@ -777,6 +777,17 @@ class TestStatsPage:
         assert f"bis {year - 1}" in card
         assert "Future" not in card
 
+    def test_stats_list_markers_explain_themselves_on_hover(self, client):
+        client.post("/add", data={
+            "name": "Marked", "quantity": "1", "type": "Rotwein", "rating": "4",
+            "drink_until": str(datetime.now().year),
+        }, headers=AJAX)
+        html = client.get("/stats").data.decode()
+        open_first = _stat_card(html, "Zuerst öffnen")
+        assert '<span class="type-corner type-rotwein" title="Rotwein"></span>' in open_first
+        assert '<span class="donut-dot status-last" title="Letzte Chance"></span>' in open_first
+        assert 'class="type-corner type-rotwein" title="Rotwein"' in _stat_card(html, "Beste Bewertungen")
+
     def test_stats_drinking_status_tooltip_lists_the_wines(self, client):
         self._add_drink_window_wines(client)
         html = client.get("/stats").data.decode()
@@ -1018,6 +1029,10 @@ class TestTimelinePage:
         resp = client.get("/timeline")
         assert resp.status_code == 200
         assert b"timeline" in resp.data.lower() or b"Zeitverlauf" in resp.data
+
+    def test_timeline_type_ribbon_names_the_wine_type_on_hover(self, client):
+        html = client.get("/timeline").data.decode()
+        assert """title="' + escapeHtml(T['wine_type_' + e.wine_type] || e.wine_type)""" in html
 
 
 # ── Wine log integration ─────────────────────────────────────────────────────

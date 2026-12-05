@@ -202,7 +202,7 @@ function loadTimeline() {
             html += e.wine_deleted
               ? '<div class="wine-list-item">'
               : '<a href="#" class="wine-list-item wine-list-link" onclick="openWineById(' + e.wine_id + '); return false;">';
-            if (e.wine_type) html += '<span class="type-corner ' + typeClass + '"></span>';
+            if (e.wine_type) html += '<span class="type-corner ' + typeClass + '" title="' + escapeHtml(T['wine_type_' + e.wine_type] || e.wine_type) + '"></span>';
             html += '<div class="rank">' + icon + '</div>';
             html += '<div class="wine-info">';
             html += '<div class="wine-name">' + escapeHtml(e.wine_name) + '</div>';

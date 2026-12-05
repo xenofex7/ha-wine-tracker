@@ -32,6 +32,10 @@
   <button class="theme-toggle" onclick="openModal('settingsModal')" title="{{ t.settings_title }}"><i class="lucide lucide-settings"></i></button>
 </header>
 
+{% macro type_corner(type) %}
+{%- if type %}<span class="type-corner type-{{ type|lower|replace('é','e')|replace('ö','oe') }}" title="{{ type|wine_type }}"></span>{% endif %}
+{%- endmacro %}
+
 <div class="content">
 
 {% set total_bottles = totals['bottles'] or 0 %}
@@ -121,8 +125,8 @@
       <div class="wine-list">
         {% for w in open_first %}
         <a href="#" onclick="openWineById({{ w['id'] }}); return false;" class="wine-list-item wine-list-link">
-          {% if w['type'] %}<span class="type-corner type-{{ w['type']|lower|replace('é','e')|replace('ö','oe') }}"></span>{% endif %}
-          <div class="rank"><span class="donut-dot status-{{ w['status'] }}"></span></div>
+          {{ type_corner(w['type']) }}
+          <div class="rank"><span class="donut-dot status-{{ w['status'] }}" title="{{ t['filter_dw_status_' ~ w['status']] }}"></span></div>
           <div class="wine-info">
             <div class="wine-name">{{ w['name'] }}</div>
             <div class="wine-detail">{% if w['year'] %}{{ w['year'] }} · {% endif %}{{ t['filter_dw_status_' ~ w['status']] }}</div>
@@ -386,7 +390,7 @@
       <div class="wine-list">
         {% for w in best_rated %}
         <a href="#" onclick="openWineById({{ w['id'] }}); return false;" class="wine-list-item wine-list-link">
-          {% if w['type'] %}<span class="type-corner type-{{ w['type']|lower|replace('é','e')|replace('ö','oe') }}"></span>{% endif %}
+          {{ type_corner(w['type']) }}
           <div class="rank">{{ loop.index }}</div>
           <div class="wine-info">
             <div class="wine-name">{{ w['name'] }}</div>
@@ -408,7 +412,7 @@
     <div class="stat-body">
       <div class="wine-list">
         <a href="#" onclick="openWineById({{ most_expensive['id'] }}); return false;" class="wine-list-item wine-list-link">
-          {% if most_expensive['type'] %}<span class="type-corner type-{{ most_expensive['type']|lower|replace('é','e')|replace('ö','oe') }}"></span>{% endif %}
+          {{ type_corner(most_expensive['type']) }}
           <div class="rank"><i class="lucide lucide-trending-up"></i></div>
           <div class="wine-info">
             <div class="wine-name">{{ most_expensive['name'] }}</div>
@@ -418,7 +422,7 @@
         </a>
         {% if cheapest['id'] != most_expensive['id'] %}
         <a href="#" onclick="openWineById({{ cheapest['id'] }}); return false;" class="wine-list-item wine-list-link">
-          {% if cheapest['type'] %}<span class="type-corner type-{{ cheapest['type']|lower|replace('é','e')|replace('ö','oe') }}"></span>{% endif %}
+          {{ type_corner(cheapest['type']) }}
           <div class="rank"><i class="lucide lucide-trending-down"></i></div>
           <div class="wine-info">
             <div class="wine-name">{{ cheapest['name'] }}</div>
@@ -459,7 +463,7 @@
         <div class="wine-list">
           {% for w in wines %}
           <a href="#" onclick="openWineById({{ w['id'] }}); return false;" class="wine-list-item wine-list-link">
-            {% if w['type'] %}<span class="type-corner type-{{ w['type']|lower|replace('é','e')|replace('ö','oe') }}"></span>{% endif %}
+            {{ type_corner(w['type']) }}
             <div class="wine-info">
               <div class="wine-name">{{ w['name'] }}</div>
               {% if w['year'] %}<div class="wine-detail">{{ w['year'] }}</div>{% endif %}
