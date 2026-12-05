@@ -1306,7 +1306,8 @@ class TestChatContext:
 
         prompt = self._sent_system_prompt(client, mock_chat)
 
-        assert 'unless a section named "Changing the cellar" follows below' in prompt
+        assert 'you cannot add, edit or delete wines' in prompt
+        assert prompt.endswith('when a section named "Changing the cellar" follows below.')
         assert "Changing the cellar\n" not in prompt
         assert wine_app.CHAT_EDIT_MODE_PROMPT.startswith("Changing the cellar\n")
 
