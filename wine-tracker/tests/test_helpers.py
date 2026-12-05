@@ -169,31 +169,6 @@ class TestGeocodeRegion:
         assert wine_app.geocode_region("Planet Mars") is None
 
 
-# ── format_date_filter() ──────────────────────────────────────────────────────
-
-class TestFormatDate:
-    def test_empty_value(self, app):
-        with app.app_context():
-            assert wine_app.format_date_filter("") == ""
-            assert wine_app.format_date_filter(None) == ""
-
-    def test_valid_date_german(self, app, monkeypatch):
-        monkeypatch.setattr(wine_app, "LANG", "de")
-        with app.app_context():
-            result = wine_app.format_date_filter("2024-03-15")
-            assert result == "15.03.2024"
-
-    def test_valid_date_english(self, app, monkeypatch):
-        monkeypatch.setattr(wine_app, "LANG", "en")
-        with app.app_context():
-            result = wine_app.format_date_filter("2024-03-15")
-            assert result == "03/15/2024"
-
-    def test_invalid_date(self, app):
-        with app.app_context():
-            assert wine_app.format_date_filter("not-a-date") == "not-a-date"
-
-
 # ── thousands_filter() ────────────────────────────────────────────────────────
 
 class TestThousands:

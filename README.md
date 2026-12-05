@@ -88,8 +88,10 @@ with its own logins.
 - Save filter sets as presets, and make the advanced filter the default one
 - Activity timeline of wines added, consumed, restocked or removed
 - Interactive 3D globe of your wine regions
-- Statistics with donut charts, stock history, total bottles, total liters,
-  value overview and average age
+- Statistics for the bottles in stock: drinking status with an "open first"
+  list, drink window chart, stock history with monthly ins and outs and a
+  supply forecast, types and regions, value overview and wines with missing
+  details
 
 ### Platform
 

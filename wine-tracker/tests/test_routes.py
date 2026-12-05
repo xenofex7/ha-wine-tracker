@@ -555,16 +555,32 @@ class TestStatsPage:
         # Should contain stat labels
         assert b"Rotwein" in resp.data or b"Red" in resp.data
 
-    def test_stats_total_liters(self, client):
-        """Total liters should be calculated from quantity * bottle_format."""
-        # Add 2x standard (0.75L) + 1x magnum (1.5L)
-        client.post("/add", data={"name": "Standard", "quantity": "2", "bottle_format": "0.75"}, headers=AJAX)
-        client.post("/add", data={"name": "Magnum", "quantity": "1", "bottle_format": "1.5"}, headers=AJAX)
+    def _tiles(self, client):
+        html = client.get("/stats").data.decode()
+        tiles = html.split('class="highlights"', 1)[1].split('class="stat-grid"', 1)[0]
+        return re.findall(r'big-number">([^<]+)</div>\s*<div class="label">([^<]+)<', tiles)
 
-        resp = client.get("/stats")
-        assert resp.status_code == 200
-        # 2*0.75 + 1*1.5 = 3.0 liters
-        assert b"3.0" in resp.data
+    def test_stats_tiles_show_bottles_wines_ready_and_value(self, client):
+        self._add_drink_window_wines(client)
+        client.post("/add", data={"name": "Priced", "quantity": "1", "price": "40"}, headers=AJAX)
+        assert self._tiles(client) == [
+            ("16", "Flaschen gesamt"),
+            ("6", "Verschiedene Weine"),
+            ("4", "Flaschen trinkreif"),
+            ("40", "CHF Gesamtwert"),
+        ]
+
+    def test_stats_tiles_skip_ready_and_value_without_data(self, client):
+        client.post("/add", data={"name": "Bare", "quantity": "2"}, headers=AJAX)
+        assert self._tiles(client) == [("2", "Flaschen gesamt"), ("1", "Wein")]
+
+    def test_stats_sections_follow_the_reading_order(self, client, sample_wine):
+        client.post("/add", data={"name": "Bare", "quantity": "2"}, headers=AJAX)
+        html = client.get("/stats").data.decode()
+        markers = ['class="highlights"', 'class="status-bar"', 'class="dw-chart"', 'class="stock-chart-svg"',
+                   'class="stat-card donut-card"', 'class="bar-list"', 'class="missing-item"', 'id="globeCanvas"']
+        positions = [html.index(marker) for marker in markers]
+        assert positions == sorted(positions)
 
     def test_stats_tooltip_data_contains_wine_id(self, client, sample_wine):
         """WINE_DATA in stats page should include wine IDs for clickable tooltips."""
@@ -869,10 +885,10 @@ class TestStatsPage:
         }, headers=AJAX)
         client.post("/add", data={"name": "Bare", "quantity": "2", "price": "12"}, headers=AJAX)
         client.post("/add", data={"name": "Empty", "quantity": "0"}, headers=AJAX)
-        card = _stat_card(client.get("/stats").data.decode(), "Weine mit fehlenden Angaben")
+        html = client.get("/stats").data.decode()
 
         groups = {}
-        for group in card.split("<details")[1:]:
+        for group in re.findall(r'<details class="missing-item">(.*?)</details>', html, re.S):
             label, count = re.search(
                 r'missing-label">([^<]+)</span>\s*<span class="missing-count">(\d+)<', group).groups()
             groups[label] = (int(count), re.findall(r'wine-name">([^<]+)<', group))

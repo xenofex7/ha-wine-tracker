@@ -548,21 +548,6 @@ def translate_wine_type(value):
     return T.get(key, value)
 
 
-@app.template_filter('format_date')
-def format_date_filter(value):
-    """Format ISO date string according to active language."""
-    if not value:
-        return ""
-    try:
-        d = date.fromisoformat(value)
-    except (ValueError, TypeError):
-        return value
-    formats = {"de": "%d.%m.%Y", "fr": "%d/%m/%Y", "it": "%d/%m/%Y",
-               "es": "%d/%m/%Y", "pt": "%d/%m/%Y", "nl": "%d-%m-%Y",
-               "en": "%m/%d/%Y"}
-    return d.strftime(formats.get(LANG, "%Y-%m-%d"))
-
-
 @app.template_filter('thousands')
 def thousands_filter(value):
     """Round to a whole number, grouped by thousands for the active language."""
@@ -1394,11 +1379,6 @@ def stats_page():
         if coords:
             map_points.append({"region": r["region"], "qty": r["qty"], "lat": coords[0], "lon": coords[1]})
 
-    # Total liters (quantity * bottle_format)
-    total_liters = db.execute(
-        "SELECT SUM(quantity * COALESCE(bottle_format, 0.75)) as liters FROM wines"
-    ).fetchone()["liters"] or 0
-
     # Total value
     value = db.execute(
         "SELECT SUM(quantity * price) as total_value, SUM(quantity) as priced_bottles "
@@ -1421,17 +1401,6 @@ def stats_page():
     best_rated = [dict(r) for r in db.execute(
         "SELECT id, name, year, type, rating, quantity FROM wines "
         "WHERE rating > 0 AND quantity > 0 ORDER BY rating DESC, name LIMIT 5"
-    ).fetchall()]
-
-    # Average age
-    avg_age = db.execute(
-        f"SELECT AVG({current_year} - year) as avg_age FROM wines "
-        "WHERE year IS NOT NULL AND year > 0 AND quantity > 0"
-    ).fetchone()
-
-    # Recently added
-    recent = [dict(r) for r in db.execute(
-        "SELECT id, name, year, type, added FROM wines ORDER BY id DESC LIMIT 3"
     ).fetchall()]
 
     # Drinking status of the bottles in stock
@@ -1574,7 +1543,6 @@ def stats_page():
     return render_template(
         "stats.html",
         totals=totals,
-        total_liters=total_liters,
         by_type=by_type,
         top_regions=top_regions,
         map_points=map_points,
@@ -1582,8 +1550,6 @@ def stats_page():
         most_expensive=dict(most_expensive) if most_expensive else None,
         cheapest=dict(cheapest) if cheapest else None,
         best_rated=best_rated,
-        avg_age=avg_age["avg_age"] if avg_age else None,
-        recent=recent,
         drink_statuses=DRINK_STATUSES,
         status_bottles=status_bottles,
         wines_by_status=wines_by_status,

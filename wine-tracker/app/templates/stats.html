@@ -58,11 +58,12 @@
     <div class="label">{{ t.stat_wine_singular if total_wines == 1 else t.stat_different_wines }}</div>
   </div>
 
-  {% if total_liters > 0 %}
+  {% set ready_bottles = status_bottles['in'] + status_bottles['last'] %}
+  {% if status_bottles.values()|sum %}
   <div class="highlight-card">
-    <div class="emoji"><i class="lucide lucide-glass-water"></i></div>
-    <div class="big-number">{{ "%.1f"|format(total_liters) }}</div>
-    <div class="label">{{ t.stat_total_liters }}</div>
+    <div class="emoji"><i class="lucide lucide-wine"></i></div>
+    <div class="big-number">{{ ready_bottles }}</div>
+    <div class="label">{{ t.stat_ready_bottle if ready_bottles == 1 else t.stat_ready_bottles }}</div>
   </div>
   {% endif %}
 
@@ -76,109 +77,6 @@
     {% endif %}
   </div>
   {% endif %}
-
-  {% if avg_age is not none and avg_age %}
-  <div class="highlight-card">
-    <div class="emoji"><i class="lucide lucide-hourglass"></i></div>
-    <div class="big-number">~{{ "%.0f"|format(avg_age) }}</div>
-    <div class="label">{{ t.stat_avg_age_years }}</div>
-  </div>
-  {% endif %}
-</div>
-
-
-<!-- ═══════ ORIGIN MAP ═══════ -->
-{% if map_points %}
-<div class="map-card">
-  <h2><i class="lucide lucide-earth"></i> {{ t.stat_wine_origin }}</h2>
-  <div class="globe-wrap">
-    <canvas id="globeCanvas"></canvas>
-    <div class="globe-legend">
-      {% for p in map_points|sort(attribute='region')|sort(attribute='qty', reverse=True) %}
-      <div class="globe-legend-item">
-        <span class="globe-legend-dot"></span>
-        <span>{{ p.region }}</span>
-        <span class="globe-legend-qty">{{ p.qty }}</span>
-      </div>
-      {% endfor %}
-    </div>
-  </div>
-</div>
-{% endif %}
-
-<!-- ═══════ BAR CHARTS ═══════ -->
-<div class="stat-grid">
-
-  {% if by_type %}
-  {% set type_total = by_type|sum(attribute='qty') %}
-  <div class="stat-card donut-card">
-    <h2><i class="lucide lucide-wine"></i> {{ t.stat_bottles_by_type }}</h2>
-    <div class="stat-body">
-      <div class="donut-wrap">
-        <div class="donut-svg-wrap">
-          <svg viewBox="0 0 100 100">
-            {# Donut segments via stroke-dasharray on circles #}
-            {% set ns = namespace(offset=0) %}
-            {% set type_colors = {
-              'Rotwein': 'var(--wine-rotwein)', 'Weisswein': 'var(--wine-weisswein)',
-              'Rosé': 'var(--wine-rose)', 'Schaumwein': 'var(--wine-schaumwein)',
-              'Dessertwein': 'var(--wine-dessertwein)', 'Likörwein': 'var(--wine-likoerwein)',
-              'Anderes': 'var(--wine-anderes)'
-            } %}
-            {% for item in by_type %}
-            {% set pct = (item['qty'] / type_total * 100) if type_total > 0 else 0 %}
-            {% set gap = 1.2 %}
-            {% set seg = pct - gap if pct > gap else pct %}
-            <circle cx="50" cy="50" r="35"
-                    class="chart-hover" data-chart="type" data-key="{{ item['type'] }}"
-                    fill="none" stroke="{{ type_colors[item['type']] or 'var(--wine-anderes)' }}"
-                    stroke-width="12"
-                    stroke-dasharray="{{ seg * 2.199 }} {{ 219.9 - seg * 2.199 }}"
-                    stroke-dashoffset="{{ -ns.offset * 2.199 }}"
-                    style="opacity:.92; transition: stroke-dasharray .6s ease;"/>
-            {% set ns.offset = ns.offset + pct %}
-            {% endfor %}
-          </svg>
-          <div class="donut-center">
-            <div class="big">{{ type_total }}</div>
-            <div class="sub">{{ t.stat_bottles_label }}</div>
-          </div>
-        </div>
-        <div class="donut-legend">
-          {% for item in by_type %}
-          {% set pct = (item['qty'] / type_total * 100)|round|int if type_total > 0 else 0 %}
-          <div class="donut-legend-item chart-hover" data-chart="type" data-key="{{ item['type'] }}">
-            <span class="donut-dot" style="background:{{ type_colors[item['type']] or 'var(--wine-anderes)' }}"></span>
-            <span class="donut-legend-label">{{ item['type'] | wine_type }}</span>
-            <span class="donut-legend-value">{{ pct }}%</span>
-          </div>
-          {% endfor %}
-        </div>
-      </div>
-    </div>
-  </div>
-  {% endif %}
-
-  {% if top_regions %}
-  <div class="stat-card">
-    <h2><i class="lucide lucide-earth"></i> {{ t.stat_top_regions }}</h2>
-    <div class="stat-body">
-      <div class="bar-list">
-        {% set max_region = (top_regions[0]['qty'] if top_regions else 1) or 1 %}
-        {% for item in top_regions %}
-        <div class="bar-item chart-hover" data-chart="region" data-key="{{ item['region'] }}">
-          <div class="bar-label" title="{{ item['region'] }}">{{ item['region'] }}</div>
-          <div class="bar-track">
-            <div class="bar-fill" style="width: {{ (item['qty'] / max_region * 100)|round }}%"></div>
-          </div>
-          <div class="bar-value">{{ (item['qty'] / total_bottles * 100)|round|int }}%</div>
-        </div>
-        {% endfor %}
-      </div>
-    </div>
-  </div>
-  {% endif %}
-
 </div>
 
 
@@ -295,130 +193,6 @@
 {% endif %}
 
 
-<!-- ═══════ LISTS ═══════ -->
-<div class="stat-grid">
-
-  {% if best_rated %}
-  <div class="stat-card">
-    <h2><i class="lucide lucide-star-filled"></i> {{ t.stat_best_rated }}</h2>
-    <div class="stat-body">
-      <div class="wine-list">
-        {% for w in best_rated %}
-        <a href="#" onclick="openWineById({{ w['id'] }}); return false;" class="wine-list-item wine-list-link">
-          {% if w['type'] %}<span class="type-corner type-{{ w['type']|lower|replace('é','e')|replace('ö','oe') }}"></span>{% endif %}
-          <div class="rank">{{ loop.index }}</div>
-          <div class="wine-info">
-            <div class="wine-name">{{ w['name'] }}</div>
-            <div class="wine-detail">
-              {% if w['year'] %}{{ w['year'] }}{% endif %}
-            </div>
-          </div>
-          <div class="stars">{% for i in range(w['rating']) %}<i class="lucide lucide-star-filled"></i>{% endfor %}{% for i in range(5 - w['rating']) %}<i class="lucide lucide-star"></i>{% endfor %}</div>
-        </a>
-        {% endfor %}
-      </div>
-    </div>
-  </div>
-  {% endif %}
-
-  {% if most_expensive %}
-  <div class="stat-card">
-    <h2><i class="lucide lucide-banknote"></i> {{ t.stat_price_overview }}</h2>
-    <div class="stat-body">
-      <div class="wine-list">
-        <a href="#" onclick="openWineById({{ most_expensive['id'] }}); return false;" class="wine-list-item wine-list-link">
-          {% if most_expensive['type'] %}<span class="type-corner type-{{ most_expensive['type']|lower|replace('é','e')|replace('ö','oe') }}"></span>{% endif %}
-          <div class="rank"><i class="lucide lucide-trending-up"></i></div>
-          <div class="wine-info">
-            <div class="wine-name">{{ most_expensive['name'] }}</div>
-            <div class="wine-detail">{{ t.stat_most_expensive }}{% if most_expensive['year'] %} · {{ most_expensive['year'] }}{% endif %}</div>
-          </div>
-          <div class="wine-price">{{ currency }} {{ "%.2f"|format(most_expensive['price']) }}</div>
-        </a>
-        {% if cheapest['id'] != most_expensive['id'] %}
-        <a href="#" onclick="openWineById({{ cheapest['id'] }}); return false;" class="wine-list-item wine-list-link">
-          {% if cheapest['type'] %}<span class="type-corner type-{{ cheapest['type']|lower|replace('é','e')|replace('ö','oe') }}"></span>{% endif %}
-          <div class="rank"><i class="lucide lucide-trending-down"></i></div>
-          <div class="wine-info">
-            <div class="wine-name">{{ cheapest['name'] }}</div>
-            <div class="wine-detail">{{ t.stat_cheapest }}{% if cheapest['year'] %} · {{ cheapest['year'] }}{% endif %}</div>
-          </div>
-          <div class="wine-price">{{ currency }} {{ "%.2f"|format(cheapest['price']) }}</div>
-        </a>
-        {% endif %}
-        <div class="wine-list-item">
-          <div class="rank">Ø</div>
-          <div class="wine-info">
-            <div class="wine-name">{{ t.stat_avg_price_label }}</div>
-            <div class="wine-detail">{{ t.stat_priced_bottles.format(priced=value['priced_bottles'], total=total_bottles) }}</div>
-          </div>
-          <div class="wine-price">{{ currency }} {{ "%.2f"|format(value['total_value'] / value['priced_bottles']) }}</div>
-        </div>
-      </div>
-    </div>
-  </div>
-  {% endif %}
-
-</div>
-
-
-<!-- ═══════ MISSING DETAILS ═══════ -->
-{% if missing_details %}
-<div class="stat-grid">
-  <div class="stat-card">
-    <h2><i class="lucide lucide-pencil"></i> {{ t.stat_missing_details }}</h2>
-    <div class="stat-body">
-      {% for label, wines in missing_details %}
-      <details class="missing-item">
-        <summary>
-          <span class="missing-label">{{ t[label] }}</span>
-          <span class="missing-count">{{ wines|length }}</span>
-          <i class="lucide lucide-chevron-down"></i>
-        </summary>
-        <div class="wine-list">
-          {% for w in wines %}
-          <a href="#" onclick="openWineById({{ w['id'] }}); return false;" class="wine-list-item wine-list-link">
-            {% if w['type'] %}<span class="type-corner type-{{ w['type']|lower|replace('é','e')|replace('ö','oe') }}"></span>{% endif %}
-            <div class="wine-info">
-              <div class="wine-name">{{ w['name'] }}</div>
-              {% if w['year'] %}<div class="wine-detail">{{ w['year'] }}</div>{% endif %}
-            </div>
-          </a>
-          {% endfor %}
-        </div>
-      </details>
-      {% endfor %}
-    </div>
-  </div>
-</div>
-{% endif %}
-
-<!-- ═══════ RECENT ═══════ -->
-{% if recent %}
-<div class="stat-grid">
-  <div class="stat-card">
-    <h2><i class="lucide lucide-clock"></i> {{ t.stat_recently_added }}</h2>
-    <div class="stat-body">
-      <div class="wine-list">
-        {% for w in recent %}
-        <a href="#" onclick="openWineById({{ w['id'] }}); return false;" class="wine-list-item wine-list-link">
-          {% if w['type'] %}<span class="type-corner type-{{ w['type']|lower|replace('é','e')|replace('ö','oe') }}"></span>{% endif %}
-          <div class="rank">{{ loop.index }}</div>
-          <div class="wine-info">
-            <div class="wine-name">{{ w['name'] }}</div>
-            <div class="wine-detail">
-              {% if w['year'] %}{{ w['year'] }}{% endif %}
-              {% if w['added'] %} · {{ w['added'] | format_date }}{% endif %}
-            </div>
-          </div>
-        </a>
-        {% endfor %}
-      </div>
-    </div>
-  </div>
-</div>
-{% endif %}
-
 <!-- ═══════ STOCK HISTORY CHART ═══════ -->
 {% if stock_chart and stock_chart|length > 1 %}
 {% set sc_max = stock_chart|map(attribute='stock')|max %}
@@ -521,6 +295,201 @@
           <div class="stock-tooltip-detail"></div>
         </div>
       </div>
+    </div>
+  </div>
+</div>
+{% endif %}
+
+
+<!-- ═══════ BAR CHARTS ═══════ -->
+<div class="stat-grid">
+
+  {% if by_type %}
+  {% set type_total = by_type|sum(attribute='qty') %}
+  <div class="stat-card donut-card">
+    <h2><i class="lucide lucide-wine"></i> {{ t.stat_bottles_by_type }}</h2>
+    <div class="stat-body">
+      <div class="donut-wrap">
+        <div class="donut-svg-wrap">
+          <svg viewBox="0 0 100 100">
+            {# Donut segments via stroke-dasharray on circles #}
+            {% set ns = namespace(offset=0) %}
+            {% set type_colors = {
+              'Rotwein': 'var(--wine-rotwein)', 'Weisswein': 'var(--wine-weisswein)',
+              'Rosé': 'var(--wine-rose)', 'Schaumwein': 'var(--wine-schaumwein)',
+              'Dessertwein': 'var(--wine-dessertwein)', 'Likörwein': 'var(--wine-likoerwein)',
+              'Anderes': 'var(--wine-anderes)'
+            } %}
+            {% for item in by_type %}
+            {% set pct = (item['qty'] / type_total * 100) if type_total > 0 else 0 %}
+            {% set gap = 1.2 %}
+            {% set seg = pct - gap if pct > gap else pct %}
+            <circle cx="50" cy="50" r="35"
+                    class="chart-hover" data-chart="type" data-key="{{ item['type'] }}"
+                    fill="none" stroke="{{ type_colors[item['type']] or 'var(--wine-anderes)' }}"
+                    stroke-width="12"
+                    stroke-dasharray="{{ seg * 2.199 }} {{ 219.9 - seg * 2.199 }}"
+                    stroke-dashoffset="{{ -ns.offset * 2.199 }}"
+                    style="opacity:.92; transition: stroke-dasharray .6s ease;"/>
+            {% set ns.offset = ns.offset + pct %}
+            {% endfor %}
+          </svg>
+          <div class="donut-center">
+            <div class="big">{{ type_total }}</div>
+            <div class="sub">{{ t.stat_bottles_label }}</div>
+          </div>
+        </div>
+        <div class="donut-legend">
+          {% for item in by_type %}
+          {% set pct = (item['qty'] / type_total * 100)|round|int if type_total > 0 else 0 %}
+          <div class="donut-legend-item chart-hover" data-chart="type" data-key="{{ item['type'] }}">
+            <span class="donut-dot" style="background:{{ type_colors[item['type']] or 'var(--wine-anderes)' }}"></span>
+            <span class="donut-legend-label">{{ item['type'] | wine_type }}</span>
+            <span class="donut-legend-value">{{ pct }}%</span>
+          </div>
+          {% endfor %}
+        </div>
+      </div>
+    </div>
+  </div>
+  {% endif %}
+
+  {% if top_regions %}
+  <div class="stat-card">
+    <h2><i class="lucide lucide-earth"></i> {{ t.stat_top_regions }}</h2>
+    <div class="stat-body">
+      <div class="bar-list">
+        {% set max_region = (top_regions[0]['qty'] if top_regions else 1) or 1 %}
+        {% for item in top_regions %}
+        <div class="bar-item chart-hover" data-chart="region" data-key="{{ item['region'] }}">
+          <div class="bar-label" title="{{ item['region'] }}">{{ item['region'] }}</div>
+          <div class="bar-track">
+            <div class="bar-fill" style="width: {{ (item['qty'] / max_region * 100)|round }}%"></div>
+          </div>
+          <div class="bar-value">{{ (item['qty'] / total_bottles * 100)|round|int }}%</div>
+        </div>
+        {% endfor %}
+      </div>
+    </div>
+  </div>
+  {% endif %}
+
+</div>
+
+
+<!-- ═══════ LISTS ═══════ -->
+<div class="stat-grid">
+
+  {% if best_rated %}
+  <div class="stat-card">
+    <h2><i class="lucide lucide-star-filled"></i> {{ t.stat_best_rated }}</h2>
+    <div class="stat-body">
+      <div class="wine-list">
+        {% for w in best_rated %}
+        <a href="#" onclick="openWineById({{ w['id'] }}); return false;" class="wine-list-item wine-list-link">
+          {% if w['type'] %}<span class="type-corner type-{{ w['type']|lower|replace('é','e')|replace('ö','oe') }}"></span>{% endif %}
+          <div class="rank">{{ loop.index }}</div>
+          <div class="wine-info">
+            <div class="wine-name">{{ w['name'] }}</div>
+            <div class="wine-detail">
+              {% if w['year'] %}{{ w['year'] }}{% endif %}
+            </div>
+          </div>
+          <div class="stars">{% for i in range(w['rating']) %}<i class="lucide lucide-star-filled"></i>{% endfor %}{% for i in range(5 - w['rating']) %}<i class="lucide lucide-star"></i>{% endfor %}</div>
+        </a>
+        {% endfor %}
+      </div>
+    </div>
+  </div>
+  {% endif %}
+
+  {% if most_expensive %}
+  <div class="stat-card">
+    <h2><i class="lucide lucide-banknote"></i> {{ t.stat_price_overview }}</h2>
+    <div class="stat-body">
+      <div class="wine-list">
+        <a href="#" onclick="openWineById({{ most_expensive['id'] }}); return false;" class="wine-list-item wine-list-link">
+          {% if most_expensive['type'] %}<span class="type-corner type-{{ most_expensive['type']|lower|replace('é','e')|replace('ö','oe') }}"></span>{% endif %}
+          <div class="rank"><i class="lucide lucide-trending-up"></i></div>
+          <div class="wine-info">
+            <div class="wine-name">{{ most_expensive['name'] }}</div>
+            <div class="wine-detail">{{ t.stat_most_expensive }}{% if most_expensive['year'] %} · {{ most_expensive['year'] }}{% endif %}</div>
+          </div>
+          <div class="wine-price">{{ currency }} {{ "%.2f"|format(most_expensive['price']) }}</div>
+        </a>
+        {% if cheapest['id'] != most_expensive['id'] %}
+        <a href="#" onclick="openWineById({{ cheapest['id'] }}); return false;" class="wine-list-item wine-list-link">
+          {% if cheapest['type'] %}<span class="type-corner type-{{ cheapest['type']|lower|replace('é','e')|replace('ö','oe') }}"></span>{% endif %}
+          <div class="rank"><i class="lucide lucide-trending-down"></i></div>
+          <div class="wine-info">
+            <div class="wine-name">{{ cheapest['name'] }}</div>
+            <div class="wine-detail">{{ t.stat_cheapest }}{% if cheapest['year'] %} · {{ cheapest['year'] }}{% endif %}</div>
+          </div>
+          <div class="wine-price">{{ currency }} {{ "%.2f"|format(cheapest['price']) }}</div>
+        </a>
+        {% endif %}
+        <div class="wine-list-item">
+          <div class="rank">Ø</div>
+          <div class="wine-info">
+            <div class="wine-name">{{ t.stat_avg_price_label }}</div>
+            <div class="wine-detail">{{ t.stat_priced_bottles.format(priced=value['priced_bottles'], total=total_bottles) }}</div>
+          </div>
+          <div class="wine-price">{{ currency }} {{ "%.2f"|format(value['total_value'] / value['priced_bottles']) }}</div>
+        </div>
+      </div>
+    </div>
+  </div>
+  {% endif %}
+
+</div>
+
+
+<!-- ═══════ MISSING DETAILS ═══════ -->
+{% if missing_details %}
+<div class="stat-grid">
+  <div class="stat-card">
+    <h2><i class="lucide lucide-pencil"></i> {{ t.stat_missing_details }}</h2>
+    <div class="stat-body">
+      {% for label, wines in missing_details %}
+      <details class="missing-item">
+        <summary>
+          <span class="missing-label">{{ t[label] }}</span>
+          <span class="missing-count">{{ wines|length }}</span>
+          <i class="lucide lucide-chevron-down"></i>
+        </summary>
+        <div class="wine-list">
+          {% for w in wines %}
+          <a href="#" onclick="openWineById({{ w['id'] }}); return false;" class="wine-list-item wine-list-link">
+            {% if w['type'] %}<span class="type-corner type-{{ w['type']|lower|replace('é','e')|replace('ö','oe') }}"></span>{% endif %}
+            <div class="wine-info">
+              <div class="wine-name">{{ w['name'] }}</div>
+              {% if w['year'] %}<div class="wine-detail">{{ w['year'] }}</div>{% endif %}
+            </div>
+          </a>
+          {% endfor %}
+        </div>
+      </details>
+      {% endfor %}
+    </div>
+  </div>
+</div>
+{% endif %}
+
+
+<!-- ═══════ ORIGIN MAP ═══════ -->
+{% if map_points %}
+<div class="map-card">
+  <h2><i class="lucide lucide-earth"></i> {{ t.stat_wine_origin }}</h2>
+  <div class="globe-wrap">
+    <canvas id="globeCanvas"></canvas>
+    <div class="globe-legend">
+      {% for p in map_points|sort(attribute='region')|sort(attribute='qty', reverse=True) %}
+      <div class="globe-legend-item">
+        <span class="globe-legend-dot"></span>
+        <span>{{ p.region }}</span>
+        <span class="globe-legend-qty">{{ p.qty }}</span>
+      </div>
+      {% endfor %}
     </div>
   </div>
 </div>
