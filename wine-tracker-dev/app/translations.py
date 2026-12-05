@@ -292,7 +292,7 @@ TRANSLATIONS = {
     "chat_suggest_drink_soon": "Welche Flaschen sollte ich bald öffnen?",
     "chat_suggest_gaps": "Was fehlt in meinem Keller?",
     "chat_context_hint": "Der Sommelier kennt die {count} Weine im Bestand.",
-    "chat_context_link": "Was wird mitgeschickt?",
+    "chat_context_link": "Was wird mitgesendet?",
     "settings_chat_instructions": "Anweisungen an die KI",
     "settings_chat_instructions_hint": "Legt fest, wie der Sommelier antwortet. Sprache, Weinliste und Link-Format hängt die App selbst an.",
     "btn_reset_default": "Auf Standard zurücksetzen",

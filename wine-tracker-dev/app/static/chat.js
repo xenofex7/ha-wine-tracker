@@ -3,6 +3,7 @@ var _chatSending = false;
 var _chatHistory = [];
 var _chatUnrecorded = [];
 var CHAT_UNRECORDED_KEY = 'chatUnrecorded';
+var CHAT_UNRECORDED_THUMB_WIDTH = 240;
 var _chatImageFile = null;
 var _sommelierWines = [];
 var CHAT_SUGGESTIONS = ['chat_suggest_dinner', 'chat_suggest_drink_soon', 'chat_suggest_gaps'];
@@ -30,11 +31,23 @@ function forgetUnrecordedChat() {
   sessionStorage.removeItem(CHAT_UNRECORDED_KEY);
 }
 
-function rememberUnrecordedExchange(text, data) {
+function unrecordedThumbnail(img) {
+  if (!img.naturalWidth) return null;
+  var scale = Math.min(1, CHAT_UNRECORDED_THUMB_WIDTH / img.naturalWidth);
+  var canvas = document.createElement('canvas');
+  canvas.width = Math.round(img.naturalWidth * scale);
+  canvas.height = Math.round(img.naturalHeight * scale);
+  canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+  return canvas.toDataURL('image/jpeg', 0.8);
+}
+
+function rememberUnrecordedExchange(text, thumbnail, data) {
+  var question = {role: 'user', content: text};
+  if (thumbnail) question.image_data = thumbnail;
   var reply = {role: 'assistant', content: data.response};
   if (data.wine_proposal) reply.wine_action = {state: 'pending', proposal: data.wine_proposal};
   if (data.wine_proposal_error) reply.wine_action = {state: 'failed'};
-  _chatUnrecorded.push({role: 'user', content: text}, reply);
+  _chatUnrecorded.push(question, reply);
   saveUnrecordedChat();
   return reply;
 }
@@ -246,8 +259,9 @@ function loadChatSession(sessionId) {
 function renderChatMessages(messages, unrecorded) {
   messages.forEach(function(msg) {
     _chatHistory.push({role: msg.role, content: msg.content});
-    if (msg.image_path && msg.role === 'user') {
-      appendChatMessage(msg.role, '<img class="chat-msg-thumb" src="' + INGRESS + '/uploads/' + encodeURI(msg.image_path) + '" alt="">\n' + escapeHtml(msg.content), true);
+    var imageSrc = msg.image_data || (msg.image_path ? INGRESS + '/uploads/' + encodeURI(msg.image_path) : null);
+    if (imageSrc && msg.role === 'user') {
+      appendChatMessage(msg.role, '<img class="chat-msg-thumb" src="' + imageSrc + '" alt="">\n' + escapeHtml(msg.content), true);
     } else if (msg.content) {
       appendChatMessage(msg.role, msg.content);
     }
@@ -455,6 +469,7 @@ function sendChatMessage() {
   appendChatLoading();
 
   var chatRecOn = _isChatRecordingEnabled();
+  var unrecordedThumb = thumbSrc && !chatRecOn ? unrecordedThumbnail(document.getElementById('chatImageThumb')) : null;
   var editWines = localStorage.getItem('chatEditWines') === '1';
   var fetchOpts = {method: 'POST'};
   if (_chatImageFile) {
@@ -491,7 +506,7 @@ function sendChatMessage() {
       if (data.session_id && chatRecOn) {
         _chatSessionId = data.session_id;
       }
-      var unrecordedReply = chatRecOn ? null : rememberUnrecordedExchange(text, data);
+      var unrecordedReply = chatRecOn ? null : rememberUnrecordedExchange(text, unrecordedThumb, data);
       if (data.wine_proposal) appendChatWineProposal(data.wine_proposal, data.message_id, unrecordedReply);
       if (data.wine_proposal_error) appendChatCard(chatProposalFailedHtml());
       loadChatSessionList();

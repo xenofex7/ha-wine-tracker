@@ -389,6 +389,24 @@ function positionInfoTip(tip) {
   });
 });
 
+function titleClippedText(el) {
+  var clipped = el.scrollWidth > el.clientWidth;
+  var ownTitle = 'clipTitle' in el.dataset;
+  if (clipped && (ownTitle || !el.title)) {
+    el.title = el.textContent.replace(/\s+/g, ' ').trim();
+    el.dataset.clipTitle = '';
+  } else if (!clipped && ownTitle) {
+    el.removeAttribute('title');
+    delete el.dataset.clipTitle;
+  }
+}
+
+document.addEventListener('mouseover', function(e) {
+  for (var el = e.target; el instanceof Element; el = el.parentElement) {
+    if (getComputedStyle(el).textOverflow === 'ellipsis') return titleClippedText(el);
+  }
+});
+
 // ── Settings modal tabs ──────────────────────────────────────────────────────
 
 function switchSettingsTab(name) {

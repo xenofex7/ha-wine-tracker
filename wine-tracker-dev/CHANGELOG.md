@@ -1,34 +1,11 @@
 # Changelog
 
-## 1.11.0-dev.14
+## 1.11.0-dev.15
 
-- Update the sommelier to answer German with Swiss spelling
-- Add tab-only memory for chats without recording
-- Update the statistics page to show the globe below the tiles again
-- Add hover titles to the type ribbon and the drinking status dot
-- Polish list rows with a border
-- Add a statistics render test across all 7 languages
-- Fix repeated and tiny axis labels in the stock history
-- Refactor the statistics page around what to drink next
-- Add a statistics card for wines with missing details
-- Add monthly ins and outs and a supply forecast to the stock history
-- Update the statistics value to say how many bottles have a price
-- Update the drink window chart to start in the current year
-- Add drinking status and an "open first" list to the statistics
-- Fix statistics that counted wines without stock
-- Add change cards that survive reloading the chat
-- Polish the sommelier rule for drunk and bought bottles
-- Polish the sommelier rules about changing the cellar
-- Fix "None" in half-open drinking windows sent to the sommelier
-- Fix unrecorded chats losing the thread after every message
-- Update the sommelier's built-in instructions and prompt assembly
-- Add confirmation card for wine changes proposed in the chat
-- Polish settings hints as info tips behind the labels
-- Add count of wines without AI data to the settings
-- Add selection of the wine details sent to the sommelier
-- Polish sommelier settings with save and reset below the prompt preview
-- Fix clear button showing in empty search fields
-- Rebuild the sommelier as a full page with editable AI instructions
+- Add hover titles for text cut off with an ellipsis
+- Fix the search field's glued icon and square focus ring
+- Polish the German wording of the sommelier context link
+- Add image thumbnails to the tab-only chat memory
 
 
 ## 1.11.0

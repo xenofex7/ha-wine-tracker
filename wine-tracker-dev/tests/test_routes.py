@@ -1327,9 +1327,29 @@ class TestChatPage:
         assert "sessionStorage.removeItem(CHAT_UNRECORDED_KEY);" in function_body("forgetUnrecordedChat")
         assert "forgetUnrecordedChat();" in function_body("startNewChatSession")
         assert "forgetUnrecordedChat();" in function_body("loadChatSession")
-        assert "var unrecordedReply = chatRecOn ? null : rememberUnrecordedExchange(text, data);" in function_body("sendChatMessage")
+        assert "var unrecordedReply = chatRecOn ? null : rememberUnrecordedExchange(text, unrecordedThumb, data);" in function_body("sendChatMessage")
         boot = chat_js[chat_js.rfind("(function() {"):]
         assert boot.index("forgetUnrecordedChat();") < boot.index("loadMostRecentSession();") < boot.index("restoreUnrecordedChat();")
+
+    def test_unrecorded_chat_keeps_a_small_copy_of_its_images(self, client):
+        """The server stores no image without recording, so the tab keeps a
+        downscaled copy and shows it again after a reload."""
+        chat_js = client.get("/static/chat.js").data.decode()
+
+        def function_body(name):
+            start = chat_js.find(f"function {name}(")
+            assert start != -1, f"{name} not found"
+            return chat_js[start:chat_js.find("\n}", start)]
+
+        send = function_body("sendChatMessage")
+        thumb = "var unrecordedThumb = thumbSrc && !chatRecOn ? unrecordedThumbnail(document.getElementById('chatImageThumb')) : null;"
+        assert thumb in send
+        assert send.index(thumb) < send.index("removeChatImage();")
+        assert "Math.min(1, CHAT_UNRECORDED_THUMB_WIDTH / img.naturalWidth)" in function_body("unrecordedThumbnail")
+        assert "if (thumbnail) question.image_data = thumbnail;" in function_body("rememberUnrecordedExchange")
+        render = function_body("renderChatMessages")
+        assert "var imageSrc = msg.image_data || (msg.image_path ? INGRESS + '/uploads/' + encodeURI(msg.image_path) : null);" in render
+        assert "_chatHistory.push({role: msg.role, content: msg.content});" in render
 
     def test_unrecorded_change_cards_keep_their_outcome(self, client):
         chat_js = client.get("/static/chat.js").data.decode()
@@ -1806,6 +1826,51 @@ class TestSearchField:
         assert hide and icon_btn
         assert hide.group(1).count(".") > 1 or hide.start() > icon_btn.start()
         assert 'class="search-clear icon-btn"' in client.get("/").data.decode()
+
+    def test_icon_is_inset_by_a_margin(self, client):
+        """Icons are a masked 1em box, so padding would shrink the mask area
+        to nothing and leave the glyph glued to the field's edge."""
+        css = client.get("/static/style.css").data.decode()
+        icon = re.search(r"^\.search-icon \{([^}]*)\}", css, re.M).group(1)
+
+        assert "margin-left: .75rem" in icon
+        assert "padding" not in icon
+
+    def test_focus_ring_follows_the_rounded_field(self, client):
+        """The borderless inner input must not draw its own square ring over
+        the icon; the ring belongs to the rounded wrapper."""
+        css = client.get("/static/style.css").data.decode()
+
+        assert re.search(r"^\.search-wrap:has\(input:focus-visible\) \{ box-shadow: 0 0 0 2px [^}]*var\(--accent\)", css, re.M)
+        assert re.search(r"^\.search-wrap input:focus-visible \{ box-shadow: none; \}", css, re.M)
+
+
+class TestClippedText:
+    @patch("app.load_options")
+    def test_every_page_gets_hover_titles_for_cut_off_text(self, mock_opts, client):
+        """One listener in the shared script names any ellipsis-clipped text on
+        hover, so no template has to carry a title for it."""
+        mock_opts.return_value = {
+            "currency": "CHF", "language": "en",
+            "ai_provider": "anthropic", "anthropic_api_key": "sk-test",
+        }
+        js = client.get("/static/theme.js").data.decode()
+        listener = js[js.find("function titleClippedText("):js.find("// ── Settings modal tabs")]
+
+        assert "var clipped = el.scrollWidth > el.clientWidth;" in listener
+        assert "document.addEventListener('mouseover'" in listener
+        assert "if (getComputedStyle(el).textOverflow === 'ellipsis') return titleClippedText(el);" in listener
+        for page in ("/", "/chat", "/timeline", "/stats"):
+            assert "/static/theme.js" in client.get(page).data.decode()
+
+    def test_only_its_own_titles_are_replaced_or_removed(self, client):
+        js = client.get("/static/theme.js").data.decode()
+        body = js[js.find("function titleClippedText("):]
+        body = body[:body.find("\n}")]
+
+        assert "if (clipped && (ownTitle || !el.title))" in body
+        assert "else if (!clipped && ownTitle)" in body
+        assert "el.removeAttribute('title');" in body
 
 
 class TestVendoredLibraries:

@@ -293,7 +293,7 @@ header {
   border-radius: 8px; height: 34px; box-sizing: border-box;
 }
 .search-icon {
-  padding-left: .75rem; color: var(--muted); font-size: .9rem;
+  margin-left: .75rem; color: var(--muted); font-size: .9rem;
   pointer-events: none; flex-shrink: 0; display: flex; align-items: center;
 }
 .search-wrap input {
@@ -302,6 +302,8 @@ header {
   color: var(--text); font-size: .85rem; height: 100%;
 }
 .search-wrap:focus-within { border-color: var(--accent); }
+.search-wrap:has(input:focus-visible) { box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 40%, transparent); }
+.search-wrap input:focus-visible { box-shadow: none; }
 .search-wrap .search-clear {
   position: absolute; right: .15rem; top: 50%; transform: translateY(-50%);
   width: 30px; height: 30px; display: none;
