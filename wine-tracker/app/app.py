@@ -1852,7 +1852,7 @@ def _build_wine_cellar_context(fields=CHAT_WINE_FIELDS):
             "rating": w.get("rating") and f"{labels['rating']}: {w['rating']}/5",
             "location": w.get("location") and f"{labels['location']}: {w['location']}",
             "drink_window": (w.get("drink_from") or w.get("drink_until")) and (
-                f"{labels['drink_window']}: {w.get('drink_from', '?')}-{w.get('drink_until', '?')}"
+                f"{labels['drink_window']}: {w['drink_from'] or '?'}-{w['drink_until'] or '?'}"
             ),
             "notes": w.get("notes") and f"{labels['notes']}: {w['notes']}",
         }

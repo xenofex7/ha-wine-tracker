@@ -1285,6 +1285,19 @@ class TestChatContext:
 
     @patch("app._call_chat")
     @patch("app.load_options")
+    def test_half_open_drink_window_shows_a_question_mark(self, mock_opts, mock_chat, client):
+        mock_opts.return_value = self.CHAT_OPTS
+        client.post("/add", data={"name": "Open End", "quantity": "1", "drink_until": "2030"}, headers=AJAX)
+        client.post("/add", data={"name": "Open Start", "quantity": "1", "drink_from": "2027"}, headers=AJAX)
+
+        prompt = self._sent_system_prompt(client, mock_chat)
+
+        assert "Trinkfenster: ?-2030" in prompt
+        assert "Trinkfenster: 2027-?" in prompt
+        assert "None" not in prompt
+
+    @patch("app._call_chat")
+    @patch("app.load_options")
     def test_prompt_names_the_section_that_unlocks_changes(self, mock_opts, mock_chat, client):
         """Without edit mode the AI is told it cannot change the cellar; the
         section it is told to look for is the heading of the edit mode block."""
