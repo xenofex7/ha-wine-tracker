@@ -1327,9 +1327,29 @@ class TestChatPage:
         assert "sessionStorage.removeItem(CHAT_UNRECORDED_KEY);" in function_body("forgetUnrecordedChat")
         assert "forgetUnrecordedChat();" in function_body("startNewChatSession")
         assert "forgetUnrecordedChat();" in function_body("loadChatSession")
-        assert "var unrecordedReply = chatRecOn ? null : rememberUnrecordedExchange(text, data);" in function_body("sendChatMessage")
+        assert "var unrecordedReply = chatRecOn ? null : rememberUnrecordedExchange(text, unrecordedThumb, data);" in function_body("sendChatMessage")
         boot = chat_js[chat_js.rfind("(function() {"):]
         assert boot.index("forgetUnrecordedChat();") < boot.index("loadMostRecentSession();") < boot.index("restoreUnrecordedChat();")
+
+    def test_unrecorded_chat_keeps_a_small_copy_of_its_images(self, client):
+        """The server stores no image without recording, so the tab keeps a
+        downscaled copy and shows it again after a reload."""
+        chat_js = client.get("/static/chat.js").data.decode()
+
+        def function_body(name):
+            start = chat_js.find(f"function {name}(")
+            assert start != -1, f"{name} not found"
+            return chat_js[start:chat_js.find("\n}", start)]
+
+        send = function_body("sendChatMessage")
+        thumb = "var unrecordedThumb = thumbSrc && !chatRecOn ? unrecordedThumbnail(document.getElementById('chatImageThumb')) : null;"
+        assert thumb in send
+        assert send.index(thumb) < send.index("removeChatImage();")
+        assert "Math.min(1, CHAT_UNRECORDED_THUMB_WIDTH / img.naturalWidth)" in function_body("unrecordedThumbnail")
+        assert "if (thumbnail) question.image_data = thumbnail;" in function_body("rememberUnrecordedExchange")
+        render = function_body("renderChatMessages")
+        assert "var imageSrc = msg.image_data || (msg.image_path ? INGRESS + '/uploads/' + encodeURI(msg.image_path) : null);" in render
+        assert "_chatHistory.push({role: msg.role, content: msg.content});" in render
 
     def test_unrecorded_change_cards_keep_their_outcome(self, client):
         chat_js = client.get("/static/chat.js").data.decode()
