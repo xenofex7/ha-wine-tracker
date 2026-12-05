@@ -229,6 +229,21 @@ class TestDrinkWindowStatus:
         assert wine_app.drink_window_status(drink_from, drink_until, 2026) == expected
 
 
+# ── consumption_forecast() ────────────────────────────────────────────────────
+
+class TestConsumptionForecast:
+    def test_rate_and_reach(self):
+        forecast = wine_app.consumption_forecast(consumed=6, days=91.32, stock=30)
+        assert forecast["per_month"] == pytest.approx(2.0)
+        assert forecast["reach_months"] == pytest.approx(15.0)
+
+    def test_needs_60_days_of_history(self):
+        assert wine_app.consumption_forecast(consumed=6, days=59, stock=30) is None
+
+    def test_needs_3_consumed_bottles(self):
+        assert wine_app.consumption_forecast(consumed=2, days=180, stock=30) is None
+
+
 # ── translate_wine_type() ─────────────────────────────────────────────────────
 
 class TestTranslateWineType:

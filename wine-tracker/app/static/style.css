@@ -1851,6 +1851,29 @@ html[data-theme="homeassistant"]:not(.light) .toggle-slider { background: #76767
   position: absolute; top: .5rem;
   transform: translateX(-50%); white-space: nowrap;
 }
+.stat-kpis { display: flex; gap: 1.5rem; margin-bottom: .75rem; }
+.stat-kpi { flex: 0 1 12rem; min-width: 0; }
+.stat-kpi-value { font-size: 1.5rem; font-weight: 800; line-height: 1.1; }
+.stat-kpi-label { font-size: .8rem; color: var(--muted); margin-top: .25rem; }
+.flow-chart { position: relative; height: 112px; margin-top: .5rem; }
+.flow-chart::before {
+  content: ""; position: absolute; left: 0; right: 0; top: 50%;
+  border-top: 1px solid var(--border);
+}
+.flow-col {
+  position: absolute; top: 0; bottom: 0; width: clamp(24px, 6%, 44px);
+  transform: translateX(-50%);
+  display: flex; flex-direction: column;
+}
+.flow-up, .flow-down { flex: 1; display: flex; flex-direction: column; align-items: center; }
+.flow-up { justify-content: flex-end; }
+.flow-bar { width: 100%; min-height: 2px; }
+.flow-added { background: var(--success); }
+.flow-consumed { background: var(--accent); }
+.flow-removed { background: var(--muted); }
+.flow-up .flow-bar { border-radius: 4px 4px 0 0; }
+.flow-down .flow-bar:last-of-type { border-radius: 0 0 4px 4px; }
+.flow-value { font-size: .7rem; font-weight: 600; line-height: 1.4; }
 .stock-tooltip {
   position: absolute; z-index: 10;
   background: var(--surface); border: 1px solid var(--border);

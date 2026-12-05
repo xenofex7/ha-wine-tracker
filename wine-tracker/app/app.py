@@ -1336,6 +1336,7 @@ def api_timeline():
 
 DRINK_STATUSES = ("past", "last", "in", "future")
 DW_CHART_COLUMNS = 11
+DAYS_PER_MONTH = 30.44
 
 
 def drink_window_status(drink_from, drink_until, year):
@@ -1348,6 +1349,14 @@ def drink_window_status(drink_from, drink_until, year):
     if end == year:
         return "last"
     return "future" if start and start > year else "in"
+
+
+def consumption_forecast(consumed, days, stock):
+    """Bottles consumed per month and months of stock left; None below 60 days or 3 bottles."""
+    if days < 60 or consumed < 3:
+        return None
+    per_month = consumed / (days / DAYS_PER_MONTH)
+    return {"per_month": per_month, "reach_months": stock / per_month}
 
 
 @app.route("/stats")
@@ -1527,6 +1536,16 @@ def stats_page():
             "removed": md["removed"],
         })
 
+    flow_max = max(max(pt["added"], pt["consumed"] + pt["removed"]) for pt in stock_chart)
+
+    first_entry = db.execute(
+        "SELECT MIN(timestamp) FROM timeline "
+        "WHERE action IN ('added','consumed','restocked','removed')"
+    ).fetchone()[0]
+    history_start = max(first_of_six, date.fromisoformat(first_entry[:10])) if first_entry else today
+    forecast = consumption_forecast(
+        sum(pt["consumed"] for pt in stock_chart), (today - history_start).days, current_stock)
+
     # Tooltip data - wine names grouped by type and region
     wines_by_type = {}
     for row in db.execute(
@@ -1567,6 +1586,8 @@ def stats_page():
         dw_type_order=dw_type_order,
         dw_wine_names=dw_wine_names,
         stock_chart=stock_chart,
+        flow_max=flow_max,
+        forecast=forecast,
         wines_by_type=wines_by_type,
         wines_by_region=wines_by_region,
         type_translations=type_translations,

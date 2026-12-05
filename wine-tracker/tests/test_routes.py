@@ -8,7 +8,7 @@ import os
 import re
 import sys
 
-from datetime import datetime
+from datetime import datetime, timedelta
 from unittest.mock import patch
 
 import pytest
@@ -817,6 +817,50 @@ class TestStatsPage:
             "name": "Overdue", "quantity": "4", "drink_until": str(year - 1),
         }, headers=AJAX)
         assert 'class="dw-chart"' not in client.get("/stats").data.decode()
+
+    def test_stats_flow_bars_show_monthly_ins_and_outs(self, client):
+        client.post("/add", data={"name": "Kept", "quantity": "8"}, headers=AJAX)
+        resp = client.post("/add", data={"name": "Deleted", "quantity": "3"}, headers=AJAX)
+        client.post(f"/delete/{json.loads(resp.data)['wine']['id']}", headers=AJAX)
+        resp = client.post("/add", data={"name": "Drunk", "quantity": "4"}, headers=AJAX)
+        client.post(f"/edit/{json.loads(resp.data)['wine']['id']}", data={"name": "Drunk", "quantity": "2"}, headers=AJAX)
+        html = client.get("/stats").data.decode()
+        flow = html.split('class="flow-chart"', 1)[1].split('class="stock-chart-labels"', 1)[0]
+
+        assert re.findall(r'flow-value">([^<]+)<', flow) == ["+15", "-5"]
+        assert re.findall(r'flow-bar flow-(\w+)" style="height: (\d+)', flow) == [
+            ("added", "70"), ("consumed", "9"), ("removed", "14"),
+        ]
+
+    def _age_history(self, db, days):
+        moment = (datetime.now() - timedelta(days=days)).isoformat()
+        db.execute("UPDATE timeline SET timestamp = ? WHERE action = 'added'", (moment,))
+        db.commit()
+
+    def test_stats_forecast_shows_consumption_and_reach(self, client, db):
+        resp = client.post("/add", data={"name": "Cellar", "quantity": "15"}, headers=AJAX)
+        client.post(f"/edit/{json.loads(resp.data)['wine']['id']}", data={"name": "Cellar", "quantity": "10"}, headers=AJAX)
+        self._age_history(db, 100)
+        html = client.get("/stats").data.decode()
+        kpis = html.split('class="stat-kpis"', 1)[1].split('class="stat-subtitle"', 1)[0]
+
+        assert re.findall(r'stat-kpi-value">([^<]+)<', kpis) == ["1.5", "~7"]
+        assert "Reichweite in Monaten" in kpis
+
+    def test_stats_forecast_switches_to_years_for_a_long_reach(self, client, db):
+        resp = client.post("/add", data={"name": "Cellar", "quantity": "125"}, headers=AJAX)
+        client.post(f"/edit/{json.loads(resp.data)['wine']['id']}", data={"name": "Cellar", "quantity": "120"}, headers=AJAX)
+        self._age_history(db, 100)
+        html = client.get("/stats").data.decode()
+        kpis = html.split('class="stat-kpis"', 1)[1].split('class="stat-subtitle"', 1)[0]
+
+        assert re.findall(r'stat-kpi-value">([^<]+)<', kpis) == ["1.5", "~7"]
+        assert "Reichweite in Jahren" in kpis
+
+    def test_stats_forecast_hidden_with_a_short_history(self, client):
+        resp = client.post("/add", data={"name": "Cellar", "quantity": "15"}, headers=AJAX)
+        client.post(f"/edit/{json.loads(resp.data)['wine']['id']}", data={"name": "Cellar", "quantity": "10"}, headers=AJAX)
+        assert 'class="stat-kpis"' not in client.get("/stats").data.decode()
 
     def test_stats_chart_taps_do_not_block_scrolling(self, client, sample_wine):
         html = client.get("/stats").data.decode()

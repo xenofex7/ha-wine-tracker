@@ -398,10 +398,28 @@
 {% set y_max = sc_max + sc_pad_top %}
 {% set y_min = [sc_min - sc_pad_bot, 0]|max %}
 {% set y_range = [y_max - y_min, 1]|max %}
+{% set sc_step = 525 / (stock_chart|length - 1) %}
 <div class="stat-grid">
   <div class="stat-card stock-chart-card">
     <h2><i class="lucide lucide-chart-line"></i> {{ t.stat_stock_title }}</h2>
     <div class="stat-body">
+      {% if forecast %}
+      <div class="stat-kpis">
+        <div class="stat-kpi">
+          <div class="stat-kpi-value">{{ "%.1f"|format(forecast.per_month) }}</div>
+          <div class="stat-kpi-label">{{ t.stat_consumed_per_month }}</div>
+        </div>
+        <div class="stat-kpi">
+          {% if forecast.reach_months < 24 %}
+          <div class="stat-kpi-value">~{{ forecast.reach_months|round|int }}</div>
+          <div class="stat-kpi-label">{{ t.stat_reach_months }}</div>
+          {% else %}
+          <div class="stat-kpi-value">~{{ (forecast.reach_months / 12)|round|int }}</div>
+          <div class="stat-kpi-label">{{ t.stat_reach_years }}</div>
+          {% endif %}
+        </div>
+      </div>
+      {% endif %}
       <p class="stat-subtitle">{{ t.stat_stock_subtitle }}</p>
       <div class="stock-chart-wrap">
         <svg class="stock-chart-svg" viewBox="0 0 600 260" preserveAspectRatio="none">
@@ -430,12 +448,41 @@
                   data-stock="{{ pt.stock }}" data-added="{{ pt.added }}" data-consumed="{{ pt.consumed }}" data-removed="{{ pt.removed }}" data-label="{{ pt.label }}"/>
           {% endfor %}
         </svg>
+        {% if flow_max %}
+        <div class="flow-chart">
+          {% for pt in stock_chart %}
+          {% set out = pt.consumed + pt.removed %}
+          <div class="flow-col" style="left: {{ ((60 + loop.index0 * sc_step) / 6)|round(2) }}%">
+            <div class="flow-up">
+              {% if pt.added %}
+              <span class="flow-value">+{{ pt.added }}</span>
+              <div class="flow-bar flow-added" style="height: {{ (pt.added / flow_max * 70)|round }}%"></div>
+              {% endif %}
+            </div>
+            <div class="flow-down">
+              {% if pt.consumed %}<div class="flow-bar flow-consumed" style="height: {{ (pt.consumed / flow_max * 70)|round }}%"></div>{% endif %}
+              {% if pt.removed %}<div class="flow-bar flow-removed" style="height: {{ (pt.removed / flow_max * 70)|round }}%"></div>{% endif %}
+              {% if out %}<span class="flow-value">-{{ out }}</span>{% endif %}
+            </div>
+          </div>
+          {% endfor %}
+        </div>
+        {% endif %}
         <!-- X-axis labels -->
         <div class="stock-chart-labels">
           {% for pt in stock_chart %}
-          <span style="left: {{ ((60 + loop.index0 * (525 / ([stock_chart|length - 1, 1]|max))) / 6)|round(2) }}%">{{ pt.label }}</span>
+          <span style="left: {{ ((60 + loop.index0 * sc_step) / 6)|round(2) }}%">{{ pt.label }}</span>
           {% endfor %}
         </div>
+        {% if flow_max %}
+        <div class="dw-legend">
+          <span class="dw-legend-item"><span class="donut-dot flow-added"></span>{{ t.stat_stock_added }}</span>
+          <span class="dw-legend-item"><span class="donut-dot flow-consumed"></span>{{ t.stat_stock_consumed }}</span>
+          {% if stock_chart|sum(attribute='removed') %}
+          <span class="dw-legend-item"><span class="donut-dot flow-removed"></span>{{ t.log_removed }}</span>
+          {% endif %}
+        </div>
+        {% endif %}
         <!-- Tooltip -->
         <div class="stock-tooltip" id="stockTooltip" style="display:none">
           <div class="stock-tooltip-label"></div>
