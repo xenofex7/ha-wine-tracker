@@ -194,6 +194,20 @@ class TestFormatDate:
             assert wine_app.format_date_filter("not-a-date") == "not-a-date"
 
 
+# ── thousands_filter() ────────────────────────────────────────────────────────
+
+class TestThousands:
+    def test_swiss_apostrophe_and_rounding(self, monkeypatch):
+        monkeypatch.setattr(wine_app, "LANG", "de")
+        assert wine_app.thousands_filter(12500) == "12'500"
+        assert wine_app.thousands_filter(1234.56) == "1'235"
+        assert wine_app.thousands_filter(950) == "950"
+
+    def test_separator_follows_the_language(self, monkeypatch):
+        monkeypatch.setattr(wine_app, "LANG", "en")
+        assert wine_app.thousands_filter(12500) == "12,500"
+
+
 # ── translate_wine_type() ─────────────────────────────────────────────────────
 
 class TestTranslateWineType:

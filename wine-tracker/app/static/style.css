@@ -1831,9 +1831,12 @@ html[data-theme="homeassistant"]:not(.light) .toggle-slider { background: #76767
   .stock-hover-target:hover + .stock-dot { r: 6; }
 }
 .stock-chart-labels {
-  display: flex; justify-content: space-between;
-  padding: 8px 10% 0 10%;
+  position: relative; height: 1.75rem;
   font-size: .75rem; color: var(--muted);
+}
+.stock-chart-labels span {
+  position: absolute; top: .5rem;
+  transform: translateX(-50%); white-space: nowrap;
 }
 .stock-tooltip {
   position: absolute; z-index: 10;

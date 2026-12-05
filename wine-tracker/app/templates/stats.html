@@ -37,7 +37,7 @@
 {% set total_bottles = totals['bottles'] or 0 %}
 {% set total_wines = totals['wines'] or 0 %}
 
-{% if total_wines == 0 %}
+{% if totals['all_wines'] == 0 %}
   <div class="empty-state">
     <div><i class="lucide lucide-chart-no-axes-column"></i></div>
     <p>{{ t.stat_no_data }}<br>{{ t.stat_add_wines_first }}</p>
@@ -69,7 +69,7 @@
   {% if value and value['total_value'] %}
   <div class="highlight-card">
     <div class="emoji"><i class="lucide lucide-coins"></i></div>
-    <div class="big-number">{{ "%.0f"|format(value['total_value']) }}</div>
+    <div class="big-number">{{ value['total_value']|thousands }}</div>
     <div class="label">{{ currency }} {{ t.stat_total_value }}</div>
   </div>
   {% endif %}
@@ -161,7 +161,6 @@
     <h2><i class="lucide lucide-earth"></i> {{ t.stat_top_regions }}</h2>
     <div class="stat-body">
       <div class="bar-list">
-        {% set region_total = top_regions|sum(attribute='qty') or 1 %}
         {% set max_region = (top_regions[0]['qty'] if top_regions else 1) or 1 %}
         {% for item in top_regions %}
         <div class="bar-item chart-hover" data-chart="region" data-key="{{ item['region'] }}">
@@ -169,7 +168,7 @@
           <div class="bar-track">
             <div class="bar-fill" style="width: {{ (item['qty'] / max_region * 100)|round }}%"></div>
           </div>
-          <div class="bar-value">{{ (item['qty'] / region_total * 100)|round }}%</div>
+          <div class="bar-value">{{ (item['qty'] / total_bottles * 100)|round|int }}%</div>
         </div>
         {% endfor %}
       </div>
@@ -378,13 +377,13 @@
           {% set py = 20 + ((y_max - pt.stock) / y_range * 220) %}
           <circle cx="{{ px }}" cy="{{ py|round }}" r="4" fill="var(--accent)" stroke="var(--bg)" stroke-width="2" class="stock-dot"/>
           <circle cx="{{ px }}" cy="{{ py|round }}" r="18" fill="transparent" class="stock-hover-target"
-                  data-stock="{{ pt.stock }}" data-added="{{ pt.added }}" data-consumed="{{ pt.consumed }}" data-label="{{ pt.label }}"/>
+                  data-stock="{{ pt.stock }}" data-added="{{ pt.added }}" data-consumed="{{ pt.consumed }}" data-removed="{{ pt.removed }}" data-label="{{ pt.label }}"/>
           {% endfor %}
         </svg>
         <!-- X-axis labels -->
         <div class="stock-chart-labels">
           {% for pt in stock_chart %}
-          <span>{{ pt.label }}</span>
+          <span style="left: {{ ((60 + loop.index0 * (525 / ([stock_chart|length - 1, 1]|max))) / 6)|round(2) }}%">{{ pt.label }}</span>
           {% endfor %}
         </div>
         <!-- Tooltip -->
@@ -437,6 +436,18 @@ var AUTH_READONLY = {{ auth_readonly | tojson }};
 </script>
 {% include '_wine_edit_modal.html' %}
 <script>
+var touchStartPoint = null;
+document.addEventListener('touchstart', function(e) {
+  touchStartPoint = [e.touches[0].clientX, e.touches[0].clientY];
+}, { passive: true });
+
+function isTap(e) {
+  var end = e.changedTouches[0];
+  return touchStartPoint !== null
+    && Math.abs(end.clientX - touchStartPoint[0]) < 10
+    && Math.abs(end.clientY - touchStartPoint[1]) < 10;
+}
+
 (function() {
   var tip = document.getElementById('chartTooltip');
   if (!tip) return;
@@ -533,7 +544,8 @@ var AUTH_READONLY = {{ auth_readonly | tojson }};
   });
 
   // Mobile: tap to show, tap elsewhere to dismiss
-  document.addEventListener('touchstart', function(e) {
+  document.addEventListener('touchend', function(e) {
+    if (!isTap(e)) return;
     var el = e.target.closest('.chart-hover');
     if (el) {
       e.preventDefault();
@@ -542,7 +554,7 @@ var AUTH_READONLY = {{ auth_readonly | tojson }};
     } else if (!tip.contains(e.target)) {
       hideTip();
     }
-  }, { passive: false });
+  });
 })();
 
 // ── Stock Chart: smooth Bézier curve ──
@@ -598,18 +610,21 @@ document.addEventListener('DOMContentLoaded', function() {
   var T_BOTTLES = {{ t.stat_stock_bottles|tojson }};
   var T_ADDED = {{ t.stat_stock_added|tojson }};
   var T_CONSUMED = {{ t.stat_stock_consumed|tojson }};
+  var T_REMOVED = {{ t.log_removed|tojson }};
 
   document.querySelectorAll('.stock-hover-target').forEach(function(el) {
     function show() {
       var stock = el.getAttribute('data-stock');
       var added = el.getAttribute('data-added');
       var consumed = el.getAttribute('data-consumed');
+      var removed = el.getAttribute('data-removed');
       var label = el.getAttribute('data-label');
       lblEl.textContent = label;
       valEl.textContent = stock + ' ' + T_BOTTLES;
       var parts = [];
       if (parseInt(added) > 0) parts.push('+' + added + ' ' + T_ADDED);
       if (parseInt(consumed) > 0) parts.push('-' + consumed + ' ' + T_CONSUMED);
+      if (parseInt(removed) > 0) parts.push('-' + removed + ' ' + T_REMOVED);
       detEl.textContent = parts.join('  ·  ');
       var svg = wrap.querySelector('svg');
       var rect = svg.getBoundingClientRect();
@@ -634,14 +649,18 @@ document.addEventListener('DOMContentLoaded', function() {
     function hide() { tip.classList.remove('visible'); setTimeout(function() { if (!tip.classList.contains('visible')) tip.style.display = 'none'; }, 200); }
     el.addEventListener('mouseenter', show);
     el.addEventListener('mouseleave', hide);
-    el.addEventListener('touchstart', function(e) { e.preventDefault(); show(); }, { passive: false });
+    el.addEventListener('touchend', function(e) {
+      if (!isTap(e)) return;
+      e.preventDefault();
+      show();
+    });
   });
-  document.addEventListener('touchstart', function(e) {
-    if (!e.target.closest('.stock-hover-target') && !tip.contains(e.target)) {
+  document.addEventListener('touchend', function(e) {
+    if (isTap(e) && !e.target.closest('.stock-hover-target') && !tip.contains(e.target)) {
       tip.classList.remove('visible');
       tip.style.display = 'none';
     }
-  }, { passive: true });
+  });
 })();
 </script>
 

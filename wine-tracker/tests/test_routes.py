@@ -539,6 +539,10 @@ class TestDeleteWine:
 
 # ── GET /stats ────────────────────────────────────────────────────────────────
 
+def _stat_card(html, title):
+    return html.split(title, 1)[1].split('class="stat-card', 1)[0]
+
+
 class TestStatsPage:
     def test_stats_loads_empty(self, client):
         resp = client.get("/stats")
@@ -642,6 +646,65 @@ class TestStatsPage:
         html = resp.data.decode()
         # Final stock should be 6
         assert 'data-stock="6"' in html
+
+    def test_stats_counts_only_wines_in_stock(self, client):
+        client.post("/add", data={
+            "name": "Leere Flasche", "quantity": "0", "type": "Weisswein", "region": "Wallis, CH",
+            "price": "5", "rating": "5",
+        }, headers=AJAX)
+        client.post("/add", data={
+            "name": "Voller Keller", "quantity": "2", "type": "Rotwein", "region": "Bordeaux, FR",
+            "price": "20", "rating": "3",
+        }, headers=AJAX)
+        html = client.get("/stats").data.decode()
+
+        assert re.search(r'big-number">1</div>\s*<div class="label">Wein</div>', html)
+        assert 'data-key="Rotwein"' in html
+        assert 'data-key="Weisswein"' not in html
+        assert 'data-key="Bordeaux, FR"' in html
+        assert 'data-key="Wallis, CH"' not in html
+        assert "Leere Flasche" not in _stat_card(html, "Beste Bewertungen")
+        prices = _stat_card(html, "Preisübersicht")
+        assert "Leere Flasche" not in prices
+        assert "CHF 5.00" not in prices
+
+    def test_stats_keeps_the_page_when_every_wine_is_out_of_stock(self, client):
+        client.post("/add", data={"name": "Leere Flasche", "quantity": "0"}, headers=AJAX)
+        html = client.get("/stats").data.decode()
+        assert "empty-state" not in html
+        assert 'class="highlights"' in html
+
+    def test_stats_region_share_is_measured_against_all_bottles(self, client):
+        client.post("/add", data={"name": "Big", "quantity": "2", "region": "Region 0"}, headers=AJAX)
+        for i in range(1, 9):
+            client.post("/add", data={"name": f"Small {i}", "quantity": "1", "region": f"Region {i}"}, headers=AJAX)
+        regions = _stat_card(client.get("/stats").data.decode(), "Top Regionen")
+        assert '<div class="bar-value">20%</div>' in regions
+        assert "25%" not in regions
+
+    def test_stats_total_value_groups_thousands(self, client):
+        client.post("/add", data={"name": "Pricey", "quantity": "100", "price": "125"}, headers=AJAX)
+        html = client.get("/stats").data.decode()
+        assert "12&#39;500" in html
+
+    def test_stats_stock_chart_separates_removed_from_consumed(self, client):
+        client.post("/add", data={"name": "Kept", "quantity": "5"}, headers=AJAX)
+        resp = client.post("/add", data={"name": "Deleted", "quantity": "3"}, headers=AJAX)
+        client.post(f"/delete/{json.loads(resp.data)['wine']['id']}", headers=AJAX)
+        html = client.get("/stats").data.decode()
+        assert 'data-consumed="0" data-removed="3"' in html
+        assert "T_REMOVED" in html
+
+    def test_stats_stock_chart_covers_six_months_with_aligned_labels(self, client, sample_wine):
+        html = client.get("/stats").data.decode()
+        assert html.count('class="stock-hover-target"') == 6
+        labels = html.split('class="stock-chart-labels"', 1)[1].split("</div>", 1)[0]
+        assert re.findall(r'left: ([\d.]+)%', labels) == ["10.0", "27.5", "45.0", "62.5", "80.0", "97.5"]
+
+    def test_stats_chart_taps_do_not_block_scrolling(self, client, sample_wine):
+        html = client.get("/stats").data.decode()
+        assert "passive: false" not in html
+        assert "isTap(e)" in html
 
 
 # ── GET /api/wine/<id> ────────────────────────────────────────────────────────

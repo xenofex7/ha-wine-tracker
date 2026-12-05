@@ -563,6 +563,14 @@ def format_date_filter(value):
     return d.strftime(formats.get(LANG, "%Y-%m-%d"))
 
 
+@app.template_filter('thousands')
+def thousands_filter(value):
+    """Round to a whole number, grouped by thousands for the active language."""
+    separators = {"de": "'", "en": ",", "fr": "\u202f", "it": ".",
+                  "es": ".", "pt": ".", "nl": "."}
+    return f"{value:,.0f}".replace(",", separators.get(LANG, "'"))
+
+
 @app.context_processor
 def inject_globals():
     ai_enabled = _is_ai_configured(load_options())
@@ -1333,22 +1341,27 @@ def stats_page():
 
     # Total bottles & distinct wines
     totals = db.execute(
-        "SELECT SUM(quantity) as bottles, COUNT(*) as wines FROM wines"
+        "SELECT SUM(quantity) as bottles, "
+        "COUNT(CASE WHEN quantity > 0 THEN 1 END) as wines, "
+        "COUNT(*) as all_wines FROM wines"
     ).fetchone()
 
     # Bottles by type
     by_type = [dict(r) for r in db.execute(
-        "SELECT type, SUM(quantity) as qty FROM wines WHERE type IS NOT NULL AND type != '' GROUP BY type ORDER BY qty DESC"
+        "SELECT type, SUM(quantity) as qty FROM wines "
+        "WHERE type IS NOT NULL AND type != '' AND quantity > 0 GROUP BY type ORDER BY qty DESC"
     ).fetchall()]
 
     # Top regions (bar chart - limited)
     top_regions = [dict(r) for r in db.execute(
-        "SELECT region, SUM(quantity) as qty FROM wines WHERE region IS NOT NULL AND region != '' GROUP BY region ORDER BY qty DESC LIMIT 7"
+        "SELECT region, SUM(quantity) as qty FROM wines "
+        "WHERE region IS NOT NULL AND region != '' AND quantity > 0 GROUP BY region ORDER BY qty DESC LIMIT 7"
     ).fetchall()]
 
     # All regions with coordinates (for the map)
     all_regions = [dict(r) for r in db.execute(
-        "SELECT region, SUM(quantity) as qty FROM wines WHERE region IS NOT NULL AND region != '' GROUP BY region ORDER BY qty DESC"
+        "SELECT region, SUM(quantity) as qty FROM wines "
+        "WHERE region IS NOT NULL AND region != '' AND quantity > 0 GROUP BY region ORDER BY qty DESC"
     ).fetchall()]
     map_points = []
     for r in all_regions:
@@ -1363,48 +1376,38 @@ def stats_page():
 
     # Total value
     value = db.execute(
-        "SELECT SUM(quantity * price) as total_value, AVG(price) as avg_price, "
-        "MIN(price) as min_price, MAX(price) as max_price FROM wines WHERE price IS NOT NULL AND price > 0"
+        "SELECT SUM(quantity * price) as total_value, AVG(price) as avg_price "
+        "FROM wines WHERE price IS NOT NULL AND price > 0 AND quantity > 0"
     ).fetchone()
 
     # Most expensive wine
     most_expensive = db.execute(
-        "SELECT id, name, year, type, price FROM wines WHERE price IS NOT NULL ORDER BY price DESC LIMIT 1"
+        "SELECT id, name, year, type, price FROM wines "
+        "WHERE price IS NOT NULL AND price > 0 AND quantity > 0 ORDER BY price DESC LIMIT 1"
     ).fetchone()
 
     # Cheapest wine
     cheapest = db.execute(
-        "SELECT id, name, year, type, price FROM wines WHERE price IS NOT NULL AND price > 0 ORDER BY price ASC LIMIT 1"
+        "SELECT id, name, year, type, price FROM wines "
+        "WHERE price IS NOT NULL AND price > 0 AND quantity > 0 ORDER BY price ASC LIMIT 1"
     ).fetchone()
 
     # Best rated wines
     best_rated = [dict(r) for r in db.execute(
-        "SELECT id, name, year, type, rating, quantity FROM wines WHERE rating > 0 ORDER BY rating DESC, name LIMIT 5"
+        "SELECT id, name, year, type, rating, quantity FROM wines "
+        "WHERE rating > 0 AND quantity > 0 ORDER BY rating DESC, name LIMIT 5"
     ).fetchall()]
 
     # Average age
     avg_age = db.execute(
-        f"SELECT AVG({current_year} - year) as avg_age FROM wines WHERE year IS NOT NULL AND year > 0"
-    ).fetchone()
-
-    # Oldest wine
-    oldest = db.execute(
-        "SELECT name, year, type FROM wines WHERE year IS NOT NULL AND year > 0 ORDER BY year ASC LIMIT 1"
-    ).fetchone()
-
-    # Newest wine
-    newest = db.execute(
-        "SELECT name, year, type FROM wines WHERE year IS NOT NULL AND year > 0 ORDER BY year DESC LIMIT 1"
+        f"SELECT AVG({current_year} - year) as avg_age FROM wines "
+        "WHERE year IS NOT NULL AND year > 0 AND quantity > 0"
     ).fetchone()
 
     # Recently added
     recent = [dict(r) for r in db.execute(
         "SELECT id, name, year, type, added FROM wines ORDER BY id DESC LIMIT 3"
     ).fetchall()]
-
-    # Bottles in stock vs out
-    in_stock = db.execute("SELECT SUM(quantity) FROM wines WHERE quantity > 0").fetchone()[0] or 0
-    out_of_stock = db.execute("SELECT COUNT(*) FROM wines WHERE quantity = 0").fetchone()[0] or 0
 
     # Drink window chart - bottles per year, stacked by type
     dw_wines = [dict(r) for r in db.execute(
@@ -1445,7 +1448,7 @@ def stats_page():
         m2 = m - 1 + n
         return y + m2 // 12, m2 % 12 + 1
 
-    start_y, start_m = month_add(today.year, today.month, -6)
+    start_y, start_m = month_add(today.year, today.month, -5)
     first_of_six = date(start_y, start_m, 1)
 
     tl_rows = db.execute(
@@ -1495,7 +1498,8 @@ def stats_page():
             "label": f"{m_names[month_idx]} {year_short}",
             "stock": max(running, 0),
             "added": md["added"] + md["restocked"],
-            "consumed": md["consumed"] + md["removed"],
+            "consumed": md["consumed"],
+            "removed": md["removed"],
         })
 
     # Tooltip data - wine names grouped by type and region
@@ -1529,11 +1533,7 @@ def stats_page():
         cheapest=dict(cheapest) if cheapest else None,
         best_rated=best_rated,
         avg_age=avg_age["avg_age"] if avg_age else None,
-        oldest=dict(oldest) if oldest else None,
-        newest=dict(newest) if newest else None,
         recent=recent,
-        in_stock=in_stock,
-        out_of_stock=out_of_stock,
         dw_chart=dw_chart,
         dw_type_order=dw_type_order,
         dw_wine_names=dw_wine_names,
