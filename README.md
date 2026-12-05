@@ -356,6 +356,11 @@ prepends release notes generated from the commit subjects since the last dev
 build, then commits and pushes. Afterwards, update **Wine Tracker (Dev)** in
 the Home Assistant add-on store (check for updates first).
 
+Dev builds count up from the current series (`1.11.0-dev.13` is followed by
+`1.11.0-dev.14`). To test an upcoming release under its own number, pass the
+base version once - `bash scripts/deploy-dev.sh 2.0.0` publishes `2.0.0-dev.1`,
+and later runs without an argument continue with `2.0.0-dev.2`.
+
 ## Troubleshooting
 
 **The sidebar panel is missing for other household members.** Home Assistant
