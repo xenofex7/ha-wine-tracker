@@ -162,7 +162,8 @@ def _build_readme(manifest: dict) -> str:
 
 Open the Wine Tracker app → **Settings → Import** and upload this ZIP file.
 You will see a preview of all wines and can choose to skip or overwrite duplicates.
-Duplicates are detected by `vivino_id` (if present) or by `name` + `year`.
+Duplicates have the same `year` and either the same `vivino_id` or the same `name`.
+A wine without a year only matches another wine without a year.
 """
 
 
@@ -439,8 +440,12 @@ def match_wines(imported: list[dict], db) -> list[dict]:
     """Resolve each imported wine against existing rows.
 
     Match rule:
-        1. ``vivino_id`` match (both sides non-null) → match
+        1. ``vivino_id`` (both sides non-null) + exact ``year`` match
         2. else: case-insensitive ``name`` + exact ``year`` match
+
+    The Vivino ID names the wine, not the vintage. A missing year only equals
+    another missing year: a wrong match would drop or overwrite a wine, a
+    missed one only leaves a duplicate to delete.
 
     Returns a list parallel to ``imported`` with items:
         {"matched": bool, "existing_id": int | None, "existing": dict | None}
@@ -449,23 +454,20 @@ def match_wines(imported: list[dict], db) -> list[dict]:
         "SELECT id, name, year, vivino_id FROM wines"
     ).fetchall()
 
-    by_vivino: dict[int, dict] = {}
+    by_vivino_year: dict[tuple[int, int | None], dict] = {}
     by_name_year: dict[tuple[str, int | None], dict] = {}
     for row in existing:
         d = {"id": row["id"], "name": row["name"], "year": row["year"], "vivino_id": row["vivino_id"]}
         if d["vivino_id"]:
-            by_vivino[d["vivino_id"]] = d
+            by_vivino_year[(d["vivino_id"], d["year"])] = d
         by_name_year[(_normalize_name(d["name"]), d["year"])] = d
 
     results = []
     for w in imported:
-        match = None
-        vid = _coerce_int(w.get("vivino_id"))
-        if vid and vid in by_vivino:
-            match = by_vivino[vid]
-        else:
-            key = (_normalize_name(w.get("name")), _coerce_int(w.get("year")))
-            match = by_name_year.get(key)
+        year = _coerce_int(w.get("year"))
+        match = by_vivino_year.get((_coerce_int(w.get("vivino_id")), year))
+        if match is None:
+            match = by_name_year.get((_normalize_name(w.get("name")), year))
         results.append({
             "matched": match is not None,
             "existing_id": match["id"] if match else None,

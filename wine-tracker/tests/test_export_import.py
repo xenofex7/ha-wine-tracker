@@ -328,11 +328,38 @@ class TestMatchWines:
         db.execute("INSERT INTO wines (name, year, vivino_id) VALUES ('A',2020,42)")
         db.commit()
         matches = match_wines(
-            [{"name": "Completely Different", "year": 1999, "vivino_id": 42}],
+            [{"name": "Completely Different", "year": 2020, "vivino_id": 42}],
             db,
         )
         assert matches[0]["matched"] is True
         assert matches[0]["existing"]["name"] == "A"
+
+    @pytest.mark.parametrize("existing_year, imported_year, matched", [
+        (2019, 2018, False),
+        (2019, None, False),
+        (None, 2018, False),
+        (None, None, True),
+    ])
+    def test_vivino_id_match_needs_same_vintage(
+        self, client, db, existing_year, imported_year, matched,
+    ):
+        """The Vivino ID names the wine, not the vintage."""
+        from export_import import match_wines
+        db.execute("INSERT INTO wines (name, year, vivino_id) VALUES ('A',?,42)", (existing_year,))
+        db.commit()
+        matches = match_wines([{"name": "B", "year": imported_year, "vivino_id": 42}], db)
+        assert matches[0]["matched"] is matched
+
+    def test_vivino_id_match_picks_the_right_vintage(self, client, db):
+        from export_import import match_wines
+        db.executemany(
+            "INSERT INTO wines (name, year, vivino_id) VALUES ('A',?,42)", [(2018,), (2019,)],
+        )
+        db.commit()
+        matches = match_wines(
+            [{"name": "B", "year": y, "vivino_id": 42} for y in (2018, 2019)], db,
+        )
+        assert [m["existing"]["year"] for m in matches] == [2018, 2019]
 
     def test_name_year_match_case_insensitive(self, client, db):
         from export_import import match_wines
@@ -442,6 +469,16 @@ class TestImportRoutes:
         assert body["updated"] == 1
         row = db.execute("SELECT notes FROM wines").fetchone()
         assert row["notes"] == "OVERWRITTEN"
+
+    @pytest.mark.parametrize("strategy", ["skip", "overwrite"])
+    def test_commit_keeps_both_vintages_of_a_wine(self, client, db, strategy):
+        db.execute("INSERT INTO wines (name, year, vivino_id) VALUES ('Barolo',2019,42)")
+        db.commit()
+        csv_bytes = b"name,year,vivino_id\nBarolo,2018,42\n"
+        token = json.loads(self._upload(client, csv_bytes, "w.csv").data)["token"]
+        client.post("/import/commit", json={"token": token, "strategy": strategy})
+        years = [r["year"] for r in db.execute("SELECT year FROM wines ORDER BY year")]
+        assert years == [2018, 2019]
 
     def test_commit_inserts_fresh_wine_from_csv(self, client, db):
         csv_bytes = b"name,year,grape\nNebbiolo Import,2015,Nebbiolo\n"
