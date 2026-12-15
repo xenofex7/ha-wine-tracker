@@ -16,8 +16,8 @@ from export_import import (
     parse_import_file, match_wines, apply_import, ImportError as WineImportError,
 )
 from wine_images import (
-    ALLOWED_EXT, MAX_IMAGES, clean_images, cover_image, image_columns,
-    label_file, load_images, safe_upload_ref,
+    ALLOWED_EXT, COVER_PRECEDENCE, MAX_IMAGES, clean_images, cover_image,
+    image_columns, label_file, load_images, safe_upload_ref,
 )
 
 app = Flask(__name__)
@@ -572,6 +572,8 @@ def inject_globals():
         "auth_readonly": session.get("role") == "readonly" if AUTH_ENABLED else False,
         "app_version": APP_VERSION,
         "wine_types": WINE_TYPES,
+        "photo_kinds": COVER_PRECEDENCE,
+        "max_photos": MAX_IMAGES,
     }
     # Provide form datalist values for the shared edit modal on every page
     try:

@@ -266,6 +266,39 @@ function closeLightbox() {
   document.getElementById('lightboxImg').src = '';
 }
 
+// ── Wine photos (shared by the view and edit modal) ──────────────────────────
+function photoUrl(file) {
+  return _apiBase() + '/uploads/' + encodeURIComponent(file);
+}
+
+function winePhotosOf(w) {
+  return w.images || (w.image ? [{ file: w.image, kind: 'generic' }] : []);
+}
+
+// Thumbnail buttons that call window[onSelect](index); the cover has a star.
+function photoStripHtml(images, activeFile, coverFile, onSelect) {
+  return images.map(function(p, i) {
+    var label = escapeHtml(T['photo_kind_' + p.kind]);
+    return '<button type="button" class="photo-thumb' + (p.file === activeFile ? ' active' : '') + '"'
+         + ' title="' + label + '" aria-label="' + label + '" aria-pressed="' + (p.file === activeFile) + '"'
+         + ' onclick="' + onSelect + '(' + i + ')">'
+         + '<img src="' + photoUrl(p.file) + '" alt="">'
+         + (p.file === coverFile ? '<i class="lucide lucide-star-filled"></i>' : '')
+         + '</button>';
+  }).join('');
+}
+
+function showViewPhoto(index) {
+  var w = window._viewWineData;
+  var images = winePhotosOf(w);
+  var photo = images[index];
+  var panel = document.querySelector('#viewModalBody .view-photo-panel');
+  panel.classList.toggle('is-bottle', photo.kind === 'bottle');
+  panel.querySelector('img').src = photoUrl(photo.file);
+  panel.querySelector('.photo-kind').textContent = T['photo_kind_' + photo.kind];
+  document.getElementById('viewPhotoStrip').innerHTML = photoStripHtml(images, photo.file, w.image, 'showViewPhoto');
+}
+
 // ── Wine view modal (shared across pages) ────────────────────────────────────
 var BOTTLE_FORMATS = {
   0.1875: 'Piccolo (0.1875 l)', 0.375: 'Demi (0.375 l)', 0.75: 'Standard (0.75 l)',
@@ -294,10 +327,16 @@ function openViewModal(id, wine) {
     var typeLabel = T['wine_type_' + w.type] || w.type;
     ribbonHtml = '<span class="ribbon ribbon-' + escapeHtml(w.type.toLowerCase().replace(/[éö]/g, function(c){return c==='é'?'e':'oe';})) + '">' + escapeHtml(typeLabel) + '</span>';
   }
-  if (w.image) {
-    html += '<div class="view-photo-panel" tabindex="0" role="button" onclick="openLightbox(\'' + _apiBase() + '/uploads/' + encodeURIComponent(w.image) + '\')">'
+  var photos = winePhotosOf(w);
+  var coverIndex = Math.max(0, photos.findIndex(function(p) { return p.file === w.image; }));
+  if (photos.length) {
+    html += '<div class="view-photos">'
+          + '<div class="view-photo-panel" tabindex="0" role="button" onclick="openLightbox(this.querySelector(\'img\').src)">'
           + ribbonHtml
-          + '<img src="' + _apiBase() + '/uploads/' + encodeURIComponent(w.image) + '" alt="' + escapeHtml(w.name) + '">'
+          + '<img src="" alt="' + escapeHtml(w.name) + '">'
+          + '<span class="photo-kind"' + (photos.length > 1 ? '' : ' hidden') + '></span>'
+          + '</div>'
+          + '<div class="photo-strip" id="viewPhotoStrip"' + (photos.length > 1 ? '' : ' hidden') + '></div>'
           + '</div>';
   } else if (ribbonHtml) {
     html += '<div class="view-photo-panel view-no-image">' + ribbonHtml + '</div>';
@@ -356,6 +395,7 @@ function openViewModal(id, wine) {
   html += '</div>';
 
   document.getElementById('viewModalBody').innerHTML = html;
+  if (photos.length) showViewPhoto(coverIndex);
   openModal('viewModal');
 }
 
