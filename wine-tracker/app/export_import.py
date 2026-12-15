@@ -6,7 +6,7 @@ Export format: a ZIP archive containing
     wines.json      - authoritative wine data (all DB columns)
     wines.csv       - flat, human-readable view (for spreadsheet apps)
     timeline.json   - timeline entries (referenced by original wine id)
-    images/         - original image files (filenames match `image` column)
+    images/         - photo files (filenames match the `images` column)
 
 The JSON is the source of truth on re-import; the CSV is informational
 so the standard user can open the archive in Excel / Numbers / Sheets.
@@ -21,6 +21,8 @@ import os
 import zipfile
 from datetime import datetime, timezone
 from typing import Iterable
+
+from wine_images import MAX_IMAGES, image_columns, limit_images, load_images
 
 
 # Bumped when the export format changes in a backwards-incompatible way.
@@ -52,6 +54,7 @@ WINE_COLUMNS = [
     "food_pairings",
     "producer",
     "alcohol_pct",
+    "images",
 ]
 
 # A subset of columns presented in the CSV for readability. The JSON
@@ -109,7 +112,7 @@ def _build_readme(manifest: dict) -> str:
 | `wines.json` | **Authoritative** wine data - all {len(WINE_COLUMNS)} columns, used for re-import |
 | `wines.csv` | Human-readable subset ({len(CSV_COLUMNS)} columns) for Excel / Numbers / Sheets |
 | `timeline.json` | Drink/add history entries, referenced by original wine ID |
-| `images/` | Original bottle images (filenames match the `image` field in wines.json) |
+| `images/` | All wine photos (filenames match the `images` field in wines.json) |
 
 > **Import note:** `wines.json` is the source of truth. The CSV is informational only
 > and is ignored during import. Missing images are silently skipped on restore.
@@ -137,7 +140,8 @@ def _build_readme(manifest: dict) -> str:
 | `producer` | string | Producer / winery name |
 | `alcohol_pct` | number | Alcohol content in % vol, e.g. `13.5` |
 | `notes` | string | Free-text tasting notes |
-| `image` | string | Image filename (file lives in `images/`) |
+| `image` | string | Filename of the cover photo (file lives in `images/`) |
+| `images` | string | JSON list of all photos with `file`, `kind` (`bottle`, `front`, `back` or `generic`) and `cover` if picked by hand |
 | `vivino_id` | integer | Vivino wine ID (used for deduplication on import) |
 | `maturity_data` | string | JSON blob with maturity curve data |
 | `taste_profile` | string | JSON blob with taste radar data |
@@ -222,13 +226,14 @@ def build_export_zip(db, upload_dir: str, app_version: str = "") -> bytes:
         # Deduplicate image filenames so we don't add the same file twice.
         seen: set[str] = set()
         for w in wines:
-            img = w.get("image")
-            if not img or img in seen:
-                continue
-            seen.add(img)
-            src = os.path.join(upload_dir, img)
-            if os.path.isfile(src):
-                zf.write(src, arcname=f"images/{img}")
+            for image in load_images(w):
+                img = image["file"]
+                if img in seen:
+                    continue
+                seen.add(img)
+                src = os.path.join(upload_dir, img)
+                if os.path.isfile(src):
+                    zf.write(src, arcname=f"images/{img}")
             # Missing images are silently skipped - the JSON still references
             # the filename so the user sees what's missing after a restore.
 
@@ -326,6 +331,10 @@ def _normalize_wine(w: dict) -> dict:
     img = out.get("image")
     if img and os.path.basename(img) != img:
         out["image"] = None
+    if out.get("images"):
+        out.update(image_columns(limit_images(load_images(out))))
+    else:
+        out["images"] = None
     # Required column
     out["name"] = (out.get("name") or "").strip()
     return out
@@ -474,6 +483,19 @@ def match_wines(imported: list[dict], db) -> list[dict]:
     return results
 
 
+def _keep_existing_photos(wine: dict, existing) -> dict:
+    """Add the single photo of a CSV or older backup to the existing photos.
+
+    Those sources know nothing about further photos, so overwriting a wine
+    must not drop them.
+    """
+    images = load_images(existing)
+    known = [i["file"] for i in images]
+    if wine.get("image") and wine["image"] not in known and len(images) < MAX_IMAGES:
+        images.insert(0, {"file": wine["image"], "kind": "generic"})
+    return {**wine, **image_columns(images)}
+
+
 def apply_import(parsed: dict, matches: list[dict], db, upload_dir: str,
                  strategy: str = "skip") -> dict:
     """Apply a parsed import to the database.
@@ -511,21 +533,25 @@ def apply_import(parsed: dict, matches: list[dict], db, upload_dir: str,
     original_ids = parsed.get("original_ids") or [None] * len(wines)
 
     for wine, match, orig_id in zip(wines, matches, original_ids):
-        values = [wine.get(c) for c in insert_cols]
         if match["matched"]:
             if strategy == "skip":
                 skipped += 1
                 if orig_id is not None:
                     id_map[orig_id] = match["existing_id"]
                 continue
+            if not wine.get("images"):
+                wine = _keep_existing_photos(wine, db.execute(
+                    "SELECT image, images FROM wines WHERE id=?", (match["existing_id"],)
+                ).fetchone())
             db.execute(
                 f"UPDATE wines SET {update_sets} WHERE id=?",
-                values + [match["existing_id"]],
+                [wine.get(c) for c in insert_cols] + [match["existing_id"]],
             )
             if orig_id is not None:
                 id_map[orig_id] = match["existing_id"]
             updated += 1
         else:
+            values = [wine.get(c) for c in insert_cols]
             # Ensure `added` has a value for freshly inserted wines.
             if not wine.get("added"):
                 idx = insert_cols.index("added")
