@@ -15,6 +15,10 @@ from export_import import (
     WINE_COLUMNS, build_export_zip, export_filename,
     parse_import_file, match_wines, apply_import, ImportError as WineImportError,
 )
+from wine_images import (
+    ALLOWED_EXT, COVER_PRECEDENCE, MAX_IMAGES, clean_images, cover_image,
+    image_columns, label_file, load_images, safe_upload_ref,
+)
 
 app = Flask(__name__)
 app.secret_key = os.environ.get("SECRET_KEY") or secrets.token_hex(32)
@@ -324,7 +328,6 @@ DB_PATH = os.path.join(DATA_DIR, "wine.db")
 os.makedirs(UPLOAD_DIR, exist_ok=True)
 os.makedirs(IMPORT_TMP_DIR, exist_ok=True)
 
-ALLOWED_EXT = {"jpg", "jpeg", "png", "webp", "gif"}
 WINE_TYPES = ["Rotwein", "Weisswein", "Rosé", "Schaumwein", "Dessertwein", "Likörwein", "Anderes"]
 
 # ── Region → Coordinates lookup (for stats map) ──────────────────────────────
@@ -569,6 +572,8 @@ def inject_globals():
         "auth_readonly": session.get("role") == "readonly" if AUTH_ENABLED else False,
         "app_version": APP_VERSION,
         "wine_types": WINE_TYPES,
+        "photo_kinds": COVER_PRECEDENCE,
+        "max_photos": MAX_IMAGES,
     }
     # Provide form datalist values for the shared edit modal on every page
     try:
@@ -695,6 +700,7 @@ def init_db():
             "food_pairings":  "TEXT",
             "producer":       "TEXT",
             "alcohol_pct":    "REAL",
+            "images":         "TEXT",
         }
         for col, dtype in migrations.items():
             if col not in existing:
@@ -819,7 +825,14 @@ def wine_json(wine_id):
                 d[key] = json.loads(raw)
             except (json.JSONDecodeError, TypeError):
                 d[key] = None
+    d["cover_kind"] = cover_kind(d)
+    d["images"] = load_images(d)
     return d
+
+
+def cover_kind(wine):
+    """Kind of the cover photo, None for a wine without photos."""
+    return next((i["kind"] for i in load_images(wine) if i["file"] == wine["image"]), None)
 
 
 def stats_json():
@@ -833,21 +846,6 @@ def stats_json():
 
 def allowed(filename):
     return "." in filename and filename.rsplit(".", 1)[1].lower() in ALLOWED_EXT
-
-
-def safe_upload_ref(name):
-    """Validate a client-supplied upload filename reference.
-
-    Returns the name if it is a bare filename with an allowed extension
-    (same rules as uploaded_file), otherwise None. Prevents path traversal
-    via form fields like ai_image that later end up in os.remove().
-    """
-    if not name or "/" in name or "\\" in name:
-        return None
-    parts = name.rsplit(".", 1)
-    if len(parts) != 2 or parts[1].lower() not in ALLOWED_EXT:
-        return None
-    return name
 
 
 MAX_IMAGE_PX = 1800  # downscale images so longest edge ≤ this
@@ -914,6 +912,64 @@ def save_image(file):
     return None
 
 
+def uploads_in_use(db):
+    """Upload files referenced by wines and chat messages."""
+    files = {r["image_path"] for r in db.execute(
+        "SELECT image_path FROM chat_messages WHERE image_path IS NOT NULL")}
+    for wine in db.execute("SELECT image, images FROM wines"):
+        files.update(i["file"] for i in load_images(wine))
+    return files
+
+
+def remove_unused_uploads(db, files):
+    """Delete upload files that no wine or chat references anymore."""
+    for name in set(files) - uploads_in_use(db):
+        try:
+            os.remove(os.path.join(UPLOAD_DIR, name))
+        except FileNotFoundError:
+            pass
+
+
+def submitted_images(db, wine=None):
+    """Photos a wine has after the submitted form is applied.
+
+    The edit modal sends the whole gallery as JSON in `images`. Without that
+    field the photos stay as they are, except that `image`, `ai_image` and
+    `delete_image` replace or remove the cover.
+    Raises ValueError with a translated message if the gallery is not valid.
+    """
+    current = load_images(wine) if wine else []
+    current_files = {i["file"] for i in current}
+
+    if "images" in request.form:
+        try:
+            entries = json.loads(request.form["images"])
+        except ValueError:
+            entries = None
+        if not isinstance(entries, list):
+            raise ValueError(T["photo_error"])
+        images = clean_images(entries)
+        if len(images) > MAX_IMAGES:
+            raise ValueError(T["photo_limit"].replace("{n}", str(MAX_IMAGES)))
+        taken_by_others = uploads_in_use(db) - current_files
+        return [i for i in images if i["file"] not in taken_by_others
+                and os.path.isfile(os.path.join(UPLOAD_DIR, i["file"]))]
+
+    new_file = save_image(request.files.get("image"))
+    if not new_file:
+        ai_img = safe_upload_ref(request.form.get("ai_image", "").strip())
+        if ai_img and ai_img not in current_files and os.path.isfile(os.path.join(UPLOAD_DIR, ai_img)):
+            new_file = ai_img
+    cover = cover_image(current)
+    if new_file and cover:
+        return [{**i, "file": new_file} if i is cover else i for i in current]
+    if new_file:
+        return [{"file": new_file, "kind": "generic"}]
+    if request.form.get("delete_image") == "1":
+        return [i for i in current if i is not cover]
+    return current
+
+
 # ── Routes ────────────────────────────────────────────────────────────────────
 
 @app.route("/login", methods=["GET", "POST"])
@@ -959,7 +1015,7 @@ def index():
         sql += " AND quantity > 0"
 
     sql += " ORDER BY type, name, year"
-    wines = [dict(row) for row in db.execute(sql, params).fetchall()]
+    wines = [{**dict(row), "cover_kind": cover_kind(row)} for row in db.execute(sql, params)]
 
     stats = db.execute(
         "SELECT SUM(quantity) as total, COUNT(DISTINCT name) as types FROM wines WHERE quantity > 0"
@@ -986,12 +1042,10 @@ def index():
 @app.route("/add", methods=["POST"])
 def add():
     db = get_db()
-    image = save_image(request.files.get("image"))
-    # If no new image uploaded but AI already saved one, use that
-    if not image:
-        ai_img = safe_upload_ref(request.form.get("ai_image", "").strip())
-        if ai_img and os.path.isfile(os.path.join(UPLOAD_DIR, ai_img)):
-            image = ai_img
+    try:
+        images = submitted_images(db)
+    except ValueError as e:
+        return jsonify({"ok": False, "error": str(e)}), 400
     price_raw = request.form.get("price", "").strip()
     vivino_raw = request.form.get("vivino_id", "").strip()
     bottle_format_raw = request.form.get("bottle_format", "").strip()
@@ -1007,7 +1061,7 @@ def add():
         "quantity": int(request.form.get("quantity", 1)),
         "rating": int(request.form.get("rating", 0)),
         "notes": request.form.get("notes", "").strip(),
-        "image": image,
+        **image_columns(images),
         "added": str(date.today()),
         "purchased_at": request.form.get("purchased_at", "").strip() or None,
         "price": float(price_raw) if price_raw else None,
@@ -1039,33 +1093,10 @@ def edit(wine_id):
     if not wine:
         return ingress_redirect("index")
 
-    image = wine["image"]
-    if request.form.get("delete_image") == "1":
-        if image:
-            try:
-                os.remove(os.path.join(UPLOAD_DIR, image))
-            except FileNotFoundError:
-                pass
-        image = None
-    new_image = save_image(request.files.get("image"))
-    if new_image:
-        # Remove old image
-        if image:
-            try:
-                os.remove(os.path.join(UPLOAD_DIR, image))
-            except FileNotFoundError:
-                pass
-        image = new_image
-    # If no file upload but AI/Vivino downloaded an image, use that
-    if not new_image:
-        ai_img = safe_upload_ref(request.form.get("ai_image", "").strip())
-        if ai_img and ai_img != image and os.path.isfile(os.path.join(UPLOAD_DIR, ai_img)):
-            if image:
-                try:
-                    os.remove(os.path.join(UPLOAD_DIR, image))
-                except FileNotFoundError:
-                    pass
-            image = ai_img
+    try:
+        images = submitted_images(db, wine)
+    except ValueError as e:
+        return jsonify({"ok": False, "error": str(e)}), 400
 
     old_quantity = wine["quantity"] or 0
     price_raw = request.form.get("price", "").strip()
@@ -1105,7 +1136,7 @@ def edit(wine_id):
         "quantity": new_quantity,
         "rating": int(request.form.get("rating", 0)),
         "notes": request.form.get("notes", "").strip(),
-        "image": image,
+        **image_columns(images),
         "purchased_at": request.form.get("purchased_at", "").strip() or None,
         "price": float(price_raw) if price_raw else None,
         "drink_from": request.form.get("drink_from") or None,
@@ -1136,6 +1167,7 @@ def edit(wine_id):
             action = "consumed" if new_quantity < old_quantity else "restocked"
             log_timeline(db, wine_id, action, abs(new_quantity - old_quantity))
     db.commit()
+    remove_unused_uploads(db, [i["file"] for i in load_images(wine)])
     if is_ajax():
         return jsonify({"ok": True, "wine": wine_json(wine_id), "stats": stats_json()})
     path = g.get("ingress", "") + url_for("index") + f"?new={wine_id}"
@@ -1151,14 +1183,15 @@ def duplicate(wine_id):
 
     new_year = request.form.get("new_year") or wine["year"]
 
-    # Copy image so each wine has its own independent file
-    new_image = None
-    if wine["image"]:
-        src = os.path.join(UPLOAD_DIR, wine["image"])
+    # Copy the photos so each wine has its own independent files
+    images = []
+    for image in load_images(wine):
+        src = os.path.join(UPLOAD_DIR, image["file"])
         if os.path.exists(src):
-            ext = wine["image"].rsplit(".", 1)[-1].lower()
-            new_image = f"{uuid.uuid4().hex}.{ext}"
-            shutil.copy2(src, os.path.join(UPLOAD_DIR, new_image))
+            ext = image["file"].rsplit(".", 1)[-1].lower()
+            new_file = f"{uuid.uuid4().hex}.{ext}"
+            shutil.copy2(src, os.path.join(UPLOAD_DIR, new_file))
+            images.append({**image, "file": new_file})
 
     dup_qty = int(request.form.get("quantity", wine["quantity"]))
     values = dict(wine)
@@ -1166,7 +1199,7 @@ def duplicate(wine_id):
     values.update({
         "year": new_year,
         "quantity": dup_qty,
-        "image": new_image,
+        **image_columns(images),
         "added": str(date.today()),
         "bottle_format": wine["bottle_format"] if wine["bottle_format"] is not None else 0.75,
     })
@@ -1185,7 +1218,7 @@ _DELETED_WINES = {}
 def delete_wine(db, wine):
     """Delete a wine row, keeping its name on the timeline and the row for undo.
 
-    The image file stays on disk so the deletion can be undone; orphaned
+    The photo files stay on disk so the deletion can be undone; orphaned
     files are swept on app start.
     """
     wine_id = wine["id"]
@@ -2257,6 +2290,27 @@ def vivino_image():
         return jsonify({"ok": False, "error": "download_failed"}), 500
 
 
+@app.route("/api/wine-image", methods=["POST"])
+def upload_wine_image():
+    """Store one photo for a wine that is still being edited.
+
+    The photo belongs to a wine once the form is saved with its filename;
+    uploads that are never saved are swept on app start.
+    """
+    from PIL import Image
+
+    file = request.files.get("image")
+    if not file or not allowed(file.filename or ""):
+        return jsonify({"ok": False, "error": "no_image"}), 400
+    try:
+        with Image.open(file.stream) as img:
+            img.verify()
+    except Exception:
+        return jsonify({"ok": False, "error": "invalid_image"}), 400
+    file.stream.seek(0)
+    return jsonify({"ok": True, "filename": save_image(file)})
+
+
 # ── AI Re-analysis (image, text, or both) ─────────────────────────────────────
 
 def _wine_json_schema():
@@ -2377,7 +2431,7 @@ def enrich_wine(db, wine_id):
     if opts.get("ai_provider", "none").strip().lower() == "none" or not _is_ai_configured(opts):
         return False
     wine = db.execute("SELECT * FROM wines WHERE id=?", (wine_id,)).fetchone()
-    image_b64, media_type = _load_image_b64(wine["image"])
+    image_b64, media_type = _load_image_b64(label_file(load_images(wine)))
     fields = _analyze_wine_from_context(opts, image_b64, media_type, {
         "name": wine["name"], "year": wine["year"], "type": wine["type"],
         "region": wine["region"], "grape": wine["grape"],
@@ -3564,18 +3618,14 @@ def api_summary():
 def cleanup_orphan_uploads(max_age_hours=24):
     """Delete upload files no wine or chat message references anymore.
 
-    Deleting a wine keeps its image on disk so the deletion can be undone;
+    Deleting a wine keeps its photos on disk so the deletion can be undone;
     this sweep reclaims the space on the next app start. Fresh files are
     kept because AI analysis uploads images before the wine is saved.
     """
     try:
         with sqlite3.connect(DB_PATH) as db:
-            referenced = {r[0] for r in db.execute(
-                "SELECT image FROM wines WHERE image IS NOT NULL"
-            )}
-            referenced |= {r[0] for r in db.execute(
-                "SELECT image_path FROM chat_messages WHERE image_path IS NOT NULL"
-            )}
+            db.row_factory = sqlite3.Row
+            referenced = uploads_in_use(db)
         cutoff = time.time() - max_age_hours * 3600
         removed = 0
         for name in os.listdir(UPLOAD_DIR):

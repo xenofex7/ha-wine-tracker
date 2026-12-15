@@ -4,15 +4,19 @@
  * Expects global variables (defined inline before this script loads):
  *   T       - translation object
  *   INGRESS - HA ingress base path (string)
+ *   PHOTO_COVER_PRECEDENCE, MAX_PHOTOS - photo rules shared with the server
  *
  * Provides:
- *   previewImg(), rotateWineImage(), deleteWineImage(),
+ *   openWinePhotos(), addWinePhotos(), addStoredPhoto(), setAiPhoto(),
+ *   activeWinePhoto(), rotateWinePhoto(), deleteWinePhoto(),
  *   getWineFormState(), isWineFormDirty(), tryCloseWineModal(),
  *   toggleVivinoIdPopover(), closeVivinoIdPopover(),
  *   updateVivinoIdFromPopover(), updateVivinoIdTestLink()
  */
 
-/* global T, closeModal */
+/* global T, INGRESS, PHOTO_COVER_PRECEDENCE, MAX_PHOTOS */
+/* global appConfirm, appToast, closeModal, photoStripHtml, photoUrl */
+/* global isBottleShaped, openPhotoCrop */
 
 // ── Dirty-tracking ────────────────────────────────────────────────────────────
 var wineFormSnapshot = '';
@@ -27,8 +31,7 @@ function getWineFormState() {
     var el = document.getElementById('wine_star' + i);
     if (el && el.checked) { parts.push('star' + i); break; }
   }
-  var fi = document.querySelector('#winePreview input[type=file]');
-  if (fi && fi.value) parts.push('file:' + fi.value);
+  parts.push(document.getElementById('winePhotosField').value);
   return parts.join('|');
 }
 
@@ -46,71 +49,188 @@ function tryCloseWineModal() {
   closeModal('wineModal');
 }
 
-// ── Image helpers ─────────────────────────────────────────────────────────────
+// ── Photos ────────────────────────────────────────────────────────────────────
+// The form edits a list of {file, kind, cover} objects. Every photo is uploaded
+// as soon as it is picked; the wine only changes when the form is saved.
 
-function previewImg(input, previewId) {
-  var preview = document.getElementById(previewId);
-  var file = (input.files && input.files[0]) ? input.files[0] : null;
-  if (!file) return;
-  var reader = new FileReader();
-  reader.onload = function(e) {
-    var img = preview.querySelector('img');
-    if (!img) { img = document.createElement('img'); preview.prepend(img); }
-    img.src = e.target.result;
-    preview.childNodes.forEach(function(n) { if (n.nodeType === 3) n.remove(); });
-    var cam = preview.querySelector('.lucide-camera');
-    if (cam) cam.style.display = 'none';
-    var actions = document.getElementById('imgActions');
-    if (actions) actions.style.display = '';
-  };
-  reader.readAsDataURL(file);
+var winePhotos = [];
+var activePhotoFile = null;
+var photoSession = 0;      // ignores uploads that finish after the modal was reopened
+var photoUploads = 0;
+var aiPhotoFile = null;    // photo of the running AI analysis, replaced on retry
+
+function openWinePhotos(images, activeFile) {
+  photoSession++;
+  photoUploads = 0;
+  aiPhotoFile = null;
+  winePhotos = images.map(function(p) { return Object.assign({}, p); });
+  activePhotoFile = activeFile || null;
+  renderWinePhotos();
 }
 
-function rotateWineImage() {
+function activeWinePhoto() {
+  return winePhotos.find(function(p) { return p.file === activePhotoFile; }) || winePhotos[0] || null;
+}
+
+function coverWinePhoto() {
+  function rank(p) { return p.cover ? -1 : PHOTO_COVER_PRECEDENCE.indexOf(p.kind); }
+  return winePhotos.reduce(function(best, p) {
+    return best && rank(best) <= rank(p) ? best : p;
+  }, null);
+}
+
+function renderWinePhotos() {
+  var photo = activeWinePhoto();
+  var cover = coverWinePhoto();
   var preview = document.getElementById('winePreview');
-  var img = preview.querySelector('img');
-  if (!img) return;
-  var tempImg = new Image();
-  tempImg.crossOrigin = 'anonymous';
-  tempImg.onload = function() {
-    var canvas = document.createElement('canvas');
-    var ctx = canvas.getContext('2d');
-    canvas.width = tempImg.naturalHeight;
-    canvas.height = tempImg.naturalWidth;
-    ctx.translate(canvas.width, 0);
-    ctx.rotate(Math.PI / 2);
-    ctx.drawImage(tempImg, 0, 0);
-    img.src = canvas.toDataURL('image/jpeg', 0.85);
-    canvas.toBlob(function(blob) {
-      var file = new File([blob], 'rotated.jpg', { type: 'image/jpeg' });
-      var dt = new DataTransfer();
-      dt.items.add(file);
-      preview.querySelector('input[type=file]').files = dt.files;
-    }, 'image/jpeg', 0.85);
-  };
-  tempImg.src = img.src;
+  var img = document.getElementById('winePreviewImg');
+
+  document.getElementById('winePhotosField').value = JSON.stringify(winePhotos);
+  preview.classList.toggle('has-photo', !!photo);
+  preview.classList.toggle('is-bottle', !!photo && photo.kind === 'bottle');
+  img.style.display = photo ? '' : 'none';
+  if (photo) img.src = photoUrl(photo.file); else img.removeAttribute('src');
+
+  document.getElementById('photoOptions').style.display = photo ? '' : 'none';
+  if (photo) {
+    document.getElementById('photoKind').value = photo.kind;
+    document.getElementById('photoCropBtn').style.display = photo.kind === 'bottle' ? '' : 'none';
+    var coverBtn = document.getElementById('photoCoverBtn');
+    coverBtn.setAttribute('aria-pressed', photo.cover ? 'true' : 'false');
+    coverBtn.querySelector('.lucide').className = 'lucide ' + (photo.cover ? 'lucide-star-filled' : 'lucide-star');
+  }
+
+  var strip = document.getElementById('photoStrip');
+  strip.innerHTML = photoStripHtml(winePhotos, photo && photo.file, cover && cover.file, 'selectWinePhoto');
+  if (photoUploads) {
+    strip.insertAdjacentHTML('beforeend',
+      '<span class="photo-thumb photo-add"><i class="lucide lucide-loader-circle lucide-spin"></i></span>');
+  } else if (photo && winePhotos.length < MAX_PHOTOS) {
+    strip.insertAdjacentHTML('beforeend',
+      '<label class="photo-thumb photo-add" title="' + escapeHtml(T.photo_add) + '"><i class="lucide lucide-plus"></i>'
+        + '<input type="file" accept="image/*" multiple aria-label="' + escapeHtml(T.photo_add) + '" onchange="addWinePhotos(this)"></label>');
+  }
+  document.getElementById('wineSubmitBtn').disabled = photoUploads > 0;
 }
 
-function deleteWineImage() {
-  appConfirm(T.confirm_delete_photo || 'Delete photo?').then(function(ok) {
-    if (ok) doDeleteWineImage();
+function selectWinePhoto(index) {
+  activePhotoFile = winePhotos[index].file;
+  renderWinePhotos();
+}
+
+function addStoredPhoto(file) {
+  if (winePhotos.length >= MAX_PHOTOS) return;
+  winePhotos.push({ file: file, kind: 'generic' });
+  activePhotoFile = file;
+  renderWinePhotos();
+}
+
+function setAiPhoto(file) {
+  winePhotos = winePhotos.filter(function(p) { return p.file !== aiPhotoFile; });
+  aiPhotoFile = file;
+  addStoredPhoto(file);
+}
+
+function uploadPhoto(blob, name) {
+  var fd = new FormData();
+  fd.append('image', blob, name);
+  return fetch(INGRESS + '/api/wine-image', {
+    method: 'POST', body: fd,
+    headers: { 'X-Requested-With': 'XMLHttpRequest' }
+  })
+  .then(function(r) { return r.json(); })
+  .then(function(data) {
+    if (!data.ok) throw new Error(data.error);
+    return data.filename;
   });
 }
 
-function doDeleteWineImage() {
-  document.getElementById('deleteImageField').value = '1';
-  var preview = document.getElementById('winePreview');
-  var img = preview.querySelector('img');
-  if (img) img.remove();
-  var cam = preview.querySelector('.lucide-camera');
-  if (cam) { cam.style.display = ''; }
-  else {
-    cam = document.createElement('i');
-    cam.className = 'lucide lucide-camera';
-    cam.style.cssText = 'font-size:2rem; opacity:.5';
-    preview.insertBefore(cam, preview.firstChild);
+// Runs an upload for the open form: saving waits for it, errors show a toast,
+// and the result is dropped if the modal was reopened in the meantime.
+function withPhotoUpload(upload, apply) {
+  var session = photoSession;
+  photoUploads++;
+  renderWinePhotos();
+  return upload()
+    .then(function(file) { if (session === photoSession) apply(file); })
+    .catch(function() { if (session === photoSession) appToast(T.photo_error, 'error'); })
+    .then(function() {
+      if (session !== photoSession) return;
+      photoUploads--;
+      renderWinePhotos();
+    });
+}
+
+function addWinePhotos(input) {
+  var session = photoSession;
+  var free = MAX_PHOTOS - winePhotos.length;
+  var files = Array.from(input.files);
+  input.value = '';
+  if (files.length > free) appToast(T.photo_limit.replace('{n}', MAX_PHOTOS), 'error');
+  files.slice(0, free).reduce(function(previous, file) {
+    return previous.then(function() {
+      if (session !== photoSession) return;
+      return withPhotoUpload(function() { return uploadPhoto(file, file.name); }, addStoredPhoto);
+    });
+  }, Promise.resolve());
+}
+
+// A photo becomes a full bottle by cropping it; until then it keeps its kind.
+function setPhotoKind(kind) {
+  if (kind === 'bottle' && !isBottleShaped(document.getElementById('winePreviewImg'))) {
+    openPhotoCrop();
+  } else {
+    activeWinePhoto().kind = kind;
   }
-  document.getElementById('imgActions').style.display = 'none';
+  renderWinePhotos();
+}
+
+function togglePhotoCover() {
+  var photo = activeWinePhoto();
+  var pick = !photo.cover;
+  winePhotos.forEach(function(p) { delete p.cover; });
+  if (pick) photo.cover = true;
+  renderWinePhotos();
+}
+
+// Uploads a canvas as the new file of a photo; PNGs stay PNG (transparency).
+function replacePhoto(photo, canvas, kind) {
+  withPhotoUpload(function() {
+    return new Promise(function(resolve) {
+      canvas.toBlob(resolve, /\.png$/i.test(photo.file) ? 'image/png' : 'image/jpeg', 0.9);
+    }).then(function(blob) {
+      return uploadPhoto(blob, blob.type === 'image/png' ? 'photo.png' : 'photo.jpg');
+    });
+  }, function(file) {
+    if (activePhotoFile === photo.file) activePhotoFile = file;
+    photo.file = file;
+    photo.kind = kind;
+  });
+}
+
+function rotateWinePhoto() {
+  var photo = activeWinePhoto();
+  var img = document.getElementById('winePreviewImg');
+  if (photoUploads || !img.naturalWidth) return;
+  var canvas = document.createElement('canvas');
+  var ctx = canvas.getContext('2d');
+  canvas.width = img.naturalHeight;
+  canvas.height = img.naturalWidth;
+  ctx.translate(canvas.width, 0);
+  ctx.rotate(Math.PI / 2);
+  ctx.drawImage(img, 0, 0);
+  activePhotoFile = photo.file;
+  replacePhoto(photo, canvas, photo.kind);
+}
+
+function deleteWinePhoto() {
+  var photo = activeWinePhoto();
+  appConfirm(T.confirm_delete_photo || 'Delete photo?').then(function(ok) {
+    if (!ok) return;
+    winePhotos = winePhotos.filter(function(p) { return p !== photo; });
+    activePhotoFile = null;
+    renderWinePhotos();
+  });
 }
 
 // ── Vivino ID popover ─────────────────────────────────────────────────────────

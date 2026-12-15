@@ -160,7 +160,7 @@ TRANSLATIONS = {
     # Wine form
     "modal_add_title": "Wein hinzufügen",
     "modal_edit_title": "Bearbeiten",
-    "label_photo": "Foto (Etikett)",
+    "label_photo": "Fotos",
     "label_name": "Name *",
     "placeholder_name": "z.B. Barolo Riserva",
     "label_producer": "Produzent",
@@ -335,6 +335,22 @@ TRANSLATIONS = {
     "login_error": "Ungültiger Benutzername oder Passwort.",
     "img_rotate": "Drehen",
     "img_delete": "Löschen",
+
+    # Photos
+    "photo_kind": "Art des Fotos",
+    "photo_kind_front": "Vorderetikett",
+    "photo_kind_back": "Rückenetikett",
+    "photo_kind_bottle": "Ganze Flasche",
+    "photo_kind_generic": "Allgemein",
+    "photo_add": "Fotos hinzufügen",
+    "photo_cover": "Als Titelbild verwenden",
+    "photo_crop": "Zuschneiden",
+    "photo_crop_title": "Flasche zuschneiden",
+    "photo_crop_hint": "Foto verschieben und vergrößern, bis die Flasche den Rahmen füllt.",
+    "photo_zoom": "Zoom",
+    "photo_limit": "Höchstens {n} Fotos pro Wein.",
+    "photo_error": "Foto konnte nicht gespeichert werden. Bitte nochmal versuchen.",
+
     "filter_button": "Filter",
 
     # Lightbox
@@ -575,7 +591,7 @@ TRANSLATIONS = {
 
     "modal_add_title": "Add wine",
     "modal_edit_title": "Edit",
-    "label_photo": "Photo (label)",
+    "label_photo": "Photos",
     "label_name": "Name *",
     "placeholder_name": "e.g. Barolo Riserva",
     "label_producer": "Producer",
@@ -744,6 +760,22 @@ TRANSLATIONS = {
     "login_error": "Invalid username or password.",
     "img_rotate": "Rotate",
     "img_delete": "Delete",
+
+    # Photos
+    "photo_kind": "Photo type",
+    "photo_kind_front": "Front label",
+    "photo_kind_back": "Back label",
+    "photo_kind_bottle": "Full bottle",
+    "photo_kind_generic": "Generic",
+    "photo_add": "Add photos",
+    "photo_cover": "Use as cover",
+    "photo_crop": "Crop",
+    "photo_crop_title": "Crop bottle",
+    "photo_crop_hint": "Move and zoom the photo until the bottle fills the frame.",
+    "photo_zoom": "Zoom",
+    "photo_limit": "At most {n} photos per wine.",
+    "photo_error": "The photo could not be saved. Please try again.",
+
     "filter_button": "Filter",
 
     "lightbox_alt": "Label",
@@ -982,7 +1014,7 @@ TRANSLATIONS = {
 
     "modal_add_title": "Ajouter un vin",
     "modal_edit_title": "Modifier",
-    "label_photo": "Photo (étiquette)",
+    "label_photo": "Photos",
     "label_name": "Nom *",
     "placeholder_name": "p.ex. Barolo Riserva",
     "label_producer": "Producteur",
@@ -1151,6 +1183,22 @@ TRANSLATIONS = {
     "login_error": "Nom d'utilisateur ou mot de passe invalide.",
     "img_rotate": "Pivoter",
     "img_delete": "Supprimer",
+
+    # Photos
+    "photo_kind": "Type de photo",
+    "photo_kind_front": "Étiquette avant",
+    "photo_kind_back": "Contre-étiquette",
+    "photo_kind_bottle": "Bouteille entière",
+    "photo_kind_generic": "Générique",
+    "photo_add": "Ajouter des photos",
+    "photo_cover": "Utiliser comme couverture",
+    "photo_crop": "Recadrer",
+    "photo_crop_title": "Recadrer la bouteille",
+    "photo_crop_hint": "Déplacer et agrandir la photo jusqu'à ce que la bouteille remplisse le cadre.",
+    "photo_zoom": "Zoom",
+    "photo_limit": "{n} photos au maximum par vin.",
+    "photo_error": "La photo n'a pas pu être enregistrée. Veuillez réessayer.",
+
     "filter_button": "Filtres",
 
     "lightbox_alt": "Étiquette",
@@ -1389,7 +1437,7 @@ TRANSLATIONS = {
 
     "modal_add_title": "Aggiungi vino",
     "modal_edit_title": "Modifica",
-    "label_photo": "Foto (etichetta)",
+    "label_photo": "Foto",
     "label_name": "Nome *",
     "placeholder_name": "es. Barolo Riserva",
     "label_producer": "Produttore",
@@ -1558,6 +1606,22 @@ TRANSLATIONS = {
     "login_error": "Nome utente o password non validi.",
     "img_rotate": "Ruota",
     "img_delete": "Elimina",
+
+    # Photos
+    "photo_kind": "Tipo di foto",
+    "photo_kind_front": "Etichetta davanti",
+    "photo_kind_back": "Etichetta dietro",
+    "photo_kind_bottle": "Bottiglia intera",
+    "photo_kind_generic": "Generica",
+    "photo_add": "Aggiungi foto",
+    "photo_cover": "Usa come copertina",
+    "photo_crop": "Ritaglia",
+    "photo_crop_title": "Ritaglia la bottiglia",
+    "photo_crop_hint": "Sposta e ingrandisci la foto finché la bottiglia riempie la cornice.",
+    "photo_zoom": "Zoom",
+    "photo_limit": "Al massimo {n} foto per vino.",
+    "photo_error": "Impossibile salvare la foto. Riprova.",
+
     "filter_button": "Filtri",
 
     "lightbox_alt": "Etichetta",
@@ -1796,7 +1860,7 @@ TRANSLATIONS = {
 
     "modal_add_title": "Añadir vino",
     "modal_edit_title": "Editar",
-    "label_photo": "Foto (etiqueta)",
+    "label_photo": "Fotos",
     "label_name": "Nombre *",
     "placeholder_name": "ej. Barolo Riserva",
     "label_producer": "Productor",
@@ -1965,6 +2029,22 @@ TRANSLATIONS = {
     "login_error": "Usuario o contraseña no válidos.",
     "img_rotate": "Girar",
     "img_delete": "Eliminar",
+
+    # Photos
+    "photo_kind": "Tipo de foto",
+    "photo_kind_front": "Etiqueta frontal",
+    "photo_kind_back": "Contraetiqueta",
+    "photo_kind_bottle": "Botella entera",
+    "photo_kind_generic": "Genérica",
+    "photo_add": "Añadir fotos",
+    "photo_cover": "Usar como portada",
+    "photo_crop": "Recortar",
+    "photo_crop_title": "Recortar la botella",
+    "photo_crop_hint": "Mueve y amplía la foto hasta que la botella llene el marco.",
+    "photo_zoom": "Zoom",
+    "photo_limit": "Máximo {n} fotos por vino.",
+    "photo_error": "No se pudo guardar la foto. Inténtalo de nuevo.",
+
     "filter_button": "Filtros",
 
     "lightbox_alt": "Etiqueta",
@@ -2203,7 +2283,7 @@ TRANSLATIONS = {
 
     "modal_add_title": "Adicionar vinho",
     "modal_edit_title": "Editar",
-    "label_photo": "Foto (rótulo)",
+    "label_photo": "Fotos",
     "label_name": "Nome *",
     "placeholder_name": "ex. Barolo Riserva",
     "label_producer": "Produtor",
@@ -2372,6 +2452,22 @@ TRANSLATIONS = {
     "login_error": "Nome de utilizador ou palavra-passe inválidos.",
     "img_rotate": "Rodar",
     "img_delete": "Eliminar",
+
+    # Photos
+    "photo_kind": "Tipo de foto",
+    "photo_kind_front": "Rótulo frontal",
+    "photo_kind_back": "Contrarrótulo",
+    "photo_kind_bottle": "Garrafa inteira",
+    "photo_kind_generic": "Genérica",
+    "photo_add": "Adicionar fotos",
+    "photo_cover": "Usar como capa",
+    "photo_crop": "Recortar",
+    "photo_crop_title": "Recortar a garrafa",
+    "photo_crop_hint": "Mova e amplie a foto até a garrafa preencher a moldura.",
+    "photo_zoom": "Zoom",
+    "photo_limit": "No máximo {n} fotos por vinho.",
+    "photo_error": "Não foi possível guardar a foto. Tente novamente.",
+
     "filter_button": "Filtros",
 
     "lightbox_alt": "Rótulo",
@@ -2610,7 +2706,7 @@ TRANSLATIONS = {
 
     "modal_add_title": "Wijn toevoegen",
     "modal_edit_title": "Bewerken",
-    "label_photo": "Foto (etiket)",
+    "label_photo": "Foto's",
     "label_name": "Naam *",
     "placeholder_name": "bijv. Barolo Riserva",
     "label_producer": "Producent",
@@ -2779,6 +2875,22 @@ TRANSLATIONS = {
     "login_error": "Ongeldige gebruikersnaam of wachtwoord.",
     "img_rotate": "Draaien",
     "img_delete": "Verwijderen",
+
+    # Photos
+    "photo_kind": "Soort foto",
+    "photo_kind_front": "Etiket voorkant",
+    "photo_kind_back": "Etiket achterkant",
+    "photo_kind_bottle": "Hele fles",
+    "photo_kind_generic": "Algemeen",
+    "photo_add": "Foto's toevoegen",
+    "photo_cover": "Als omslag gebruiken",
+    "photo_crop": "Bijsnijden",
+    "photo_crop_title": "Fles bijsnijden",
+    "photo_crop_hint": "Verplaats en vergroot de foto tot de fles het kader vult.",
+    "photo_zoom": "Zoom",
+    "photo_limit": "Maximaal {n} foto's per wijn.",
+    "photo_error": "De foto kon niet worden opgeslagen. Probeer het opnieuw.",
+
     "filter_button": "Filters",
 
     "lightbox_alt": "Etiket",
