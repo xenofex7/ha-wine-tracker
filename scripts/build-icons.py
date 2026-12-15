@@ -16,7 +16,7 @@ ICONS = """
 arrow-up-down banknote bot bottle-wine building-2 calendar-days calendar-range
 camera chart-bell-curve chart-column chart-line chart-no-axes-column check
 chevron-down chevron-up circle-alert circle-check circle-plus clock code-xml
-coins copy database download earth external-link eye eye-off file-text
+coins copy crop database download earth external-link eye eye-off file-text
 glass-water globe grape grid-3x3 hash history hourglass info laptop layout-grid
 list list-filter loader-circle log-out map-pin menu message-circle
 messages-square moon package palette panel-left pencil percent plus refresh-cw rotate-cw

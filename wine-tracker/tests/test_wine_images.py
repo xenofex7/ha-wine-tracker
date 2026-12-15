@@ -425,3 +425,20 @@ class TestBackup:
     def test_unreadable_gallery_still_imports_the_wine(self, client, value):
         self._import(client, self._zip({"image": "a.jpg", "images": value}, "a.jpg"))
         assert self._wine(client)["images"] == gallery(("a.jpg", "generic"))
+
+
+# ── Pages ─────────────────────────────────────────────────────────────────────
+
+class TestPages:
+    def test_only_full_bottle_covers_are_shown_uncropped(self, client, save):
+        save(gallery(("f.jpg", "front"), ("b.jpg", "bottle")), name="Bottle")
+        save(gallery(("f2.jpg", "front", True), ("b2.jpg", "bottle")), name="Label")
+        cards = client.get("/").data.decode().split('data-name="')[1:]
+        uncropped = {card.split('"')[0]: "is-bottle" in card.split("card-body")[0] for card in cards}
+        assert uncropped == {"Bottle": True, "Label": False}
+
+    def test_edit_modal_offers_every_kind_and_the_limit(self, client):
+        page = client.get("/").data.decode()
+        for kind in ("bottle", "front", "back", "generic"):
+            assert f'<option value="{kind}">{wine_app.T["photo_kind_" + kind]}</option>' in page
+        assert f"var MAX_PHOTOS = {MAX_IMAGES};" in page

@@ -116,6 +116,7 @@
             <img id="winePreviewImg" src="" alt="" style="display:none">
             <input type="file" accept="image/*" multiple title="{{ t.photo_add }}" onchange="addWinePhotos(this)">
             <div class="img-actions">
+              <button type="button" class="img-action-btn" id="photoCropBtn" onclick="openPhotoCrop()" title="{{ t.photo_crop }}"><i class="lucide lucide-crop"></i></button>
               <button type="button" class="img-action-btn" onclick="rotateWinePhoto()" title="{{ t.img_rotate }}"><i class="lucide lucide-rotate-cw"></i></button>
               <button type="button" class="img-action-btn danger" onclick="deleteWinePhoto()" title="{{ t.img_delete }}"><i class="lucide lucide-trash-2"></i></button>
             </div>
@@ -159,11 +160,35 @@
   </div>
 </div>
 
+<!-- Bottle crop, opened on top of the wine modal -->
+<div class="modal-overlay photo-crop-overlay" id="photoCropModal">
+  <div class="modal">
+    <div class="modal-header">
+      <span>{{ t.photo_crop_title }}</span>
+      <button type="button" class="modal-close icon-btn" aria-label="{{ t.btn_close }}" onclick="closeModal('photoCropModal')">&times;</button>
+    </div>
+    <div class="modal-body">
+      <div class="crop-stage" id="cropStage" tabindex="0" aria-label="{{ t.photo_crop_hint }}">
+        <img id="cropImg" alt="" draggable="false">
+        <div class="crop-frame" id="cropFrame"></div>
+      </div>
+      <div class="crop-hint">{{ t.photo_crop_hint }}</div>
+      <input type="range" id="cropZoom" min="1" max="5" step="0.01" value="1"
+             aria-label="{{ t.photo_zoom }}" oninput="zoomPhotoCrop(Number(this.value))">
+    </div>
+    <div class="modal-footer">
+      <button type="button" class="btn-cancel" onclick="closeModal('photoCropModal')">{{ t.btn_cancel }}</button>
+      <button type="button" class="btn-submit" onclick="applyPhotoCrop()">{{ t.photo_crop }}</button>
+    </div>
+  </div>
+</div>
+
 <script>
 var PHOTO_COVER_PRECEDENCE = {{ photo_kinds | tojson }};
 var MAX_PHOTOS = {{ max_photos }};
 </script>
 <script src="{{ ingress }}/static/wine-modal.js"></script>
+<script src="{{ ingress }}/static/photo-crop.js"></script>
 <script>
 // ── Wine Edit Modal JS ──────────────────────────────────────────────────────
 // These functions power the add/edit wine modal on all pages.

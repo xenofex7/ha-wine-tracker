@@ -16,6 +16,7 @@
 
 /* global T, INGRESS, PHOTO_COVER_PRECEDENCE, MAX_PHOTOS */
 /* global appConfirm, appToast, closeModal, photoStripHtml, photoUrl */
+/* global isBottleShaped, openPhotoCrop */
 
 // ── Dirty-tracking ────────────────────────────────────────────────────────────
 var wineFormSnapshot = '';
@@ -93,6 +94,7 @@ function renderWinePhotos() {
   document.getElementById('photoOptions').style.display = photo ? '' : 'none';
   if (photo) {
     document.getElementById('photoKind').value = photo.kind;
+    document.getElementById('photoCropBtn').style.display = photo.kind === 'bottle' ? '' : 'none';
     var coverBtn = document.getElementById('photoCoverBtn');
     coverBtn.setAttribute('aria-pressed', photo.cover ? 'true' : 'false');
     coverBtn.querySelector('.lucide').className = 'lucide ' + (photo.cover ? 'lucide-star-filled' : 'lucide-star');
@@ -173,8 +175,13 @@ function addWinePhotos(input) {
   }, Promise.resolve());
 }
 
+// A photo becomes a full bottle by cropping it; until then it keeps its kind.
 function setPhotoKind(kind) {
-  activeWinePhoto().kind = kind;
+  if (kind === 'bottle' && !isBottleShaped(document.getElementById('winePreviewImg'))) {
+    openPhotoCrop();
+  } else {
+    activeWinePhoto().kind = kind;
+  }
   renderWinePhotos();
 }
 
