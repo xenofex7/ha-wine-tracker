@@ -471,6 +471,7 @@ header {
 .card-img img { width: 100%; height: 100%; object-fit: cover; cursor: zoom-in; opacity: 0; transition: opacity .3s ease; }
 .card-img img.loaded { opacity: 1; }
 .card-img .lucide { font-size: 3rem; }
+.grid:not(.view-list) .card-img.is-bottle img { object-fit: contain; }
 
 /* Shimmer / skeleton loading for card images */
 .card-img.shimmer {
@@ -998,9 +999,13 @@ textarea { resize: vertical; min-height: 70px; font-family: inherit; }
   font-size: 2rem; cursor: pointer; overflow: hidden; position: relative;
 }
 .img-preview img { width: 100%; height: 100%; object-fit: cover; }
+.img-preview.is-bottle img { object-fit: contain; }
 .img-preview input[type=file] {
   position: absolute; inset: 0; opacity: 0; cursor: pointer; padding: 0;
 }
+.img-preview.has-photo { cursor: default; }
+.img-preview.has-photo > .lucide, .img-preview.has-photo > input[type=file],
+.img-preview:not(.has-photo) .img-actions { display: none; }
 .img-actions {
   position: absolute; bottom: 8px; right: 8px;
   display: flex; gap: 6px; z-index: 2;
@@ -1019,6 +1024,60 @@ textarea { resize: vertical; min-height: 70px; font-family: inherit; }
 @media (hover: hover) {
   .img-action-btn.danger:hover { background: var(--accent); color: var(--on-accent); }
 }
+
+/* Photos of a wine: thumbnails, kind and cover */
+.photo-strip { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .5rem; }
+.photo-strip[hidden], .photo-strip:empty { display: none; }
+.photo-thumb {
+  position: relative; width: 56px; height: 56px; padding: 0; margin: 0;
+  background: var(--bg); border: 2px solid var(--border); border-radius: 4px;
+  overflow: hidden; cursor: pointer; transition: border-color .2s;
+}
+.photo-thumb.active { border-color: var(--accent); }
+@media (hover: hover) {
+  .photo-thumb:hover { border-color: var(--accent); }
+}
+.photo-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.photo-thumb .lucide-star-filled {
+  position: absolute; right: 3px; bottom: 3px; font-size: .9rem; color: #d4a843;
+  filter: drop-shadow(0 0 2px rgba(0,0,0,.9));
+}
+.photo-add {
+  display: flex; align-items: center; justify-content: center;
+  border-style: dashed; color: var(--muted); font-size: 1.25rem;
+}
+.photo-add:focus-within { border-color: var(--accent); }
+.photo-add input { position: absolute; inset: 0; opacity: 0; cursor: pointer; padding: 0; }
+.photo-options { display: flex; gap: .5rem; margin-top: .5rem; }
+.photo-cover-btn {
+  width: 38px; height: 38px; flex-shrink: 0; padding: 0;
+  background: var(--bg); border: 1px solid var(--border); border-radius: 8px;
+  color: var(--muted); font-size: 1.1rem; cursor: pointer; transition: border-color .2s, color .15s;
+}
+.photo-cover-btn[aria-pressed=true] { color: var(--gold); }
+@media (hover: hover) {
+  .photo-cover-btn:hover { border-color: var(--accent); }
+}
+.photo-kind {
+  position: absolute; left: .5rem; bottom: .5rem; padding: .25rem .5rem;
+  background: var(--overlay); color: #fff; border-radius: 4px; font-size: .75rem;
+}
+
+/* Bottle crop: the photo moves behind a fixed frame */
+.photo-crop-overlay { z-index: 210; }
+.crop-stage {
+  position: relative; height: min(50vh, 460px); overflow: hidden;
+  background: var(--bg); border: 1px solid var(--border); border-radius: 8px;
+  cursor: move; touch-action: none; user-select: none;
+}
+.crop-stage img { position: absolute; max-width: none; pointer-events: none; }
+.crop-frame {
+  position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+  border: 2px solid #fff; border-radius: 8px;
+  box-shadow: 0 0 0 100vmax var(--overlay-soft); pointer-events: none;
+}
+.crop-hint { font-size: .8rem; color: var(--muted); }
+#cropZoom { width: 100%; height: 34px; accent-color: var(--accent); }
 
 /* Submit button */
 .btn-submit {
@@ -1424,14 +1483,8 @@ html[data-theme="homeassistant"]:not(.light) .toggle-slider { background: #76767
     display: grid; grid-template-columns: 1fr 340px;
     gap: 1.25rem; align-items: start;
   }
-  .form-photo-panel {
-    order: 2; align-self: stretch;
-    display: flex; flex-direction: column;
-  }
-  .form-photo-panel label { flex-shrink: 0; }
-  .form-photo-panel .img-preview {
-    flex: 1; height: auto; min-height: 180px;
-  }
+  .form-photo-panel { order: 2; position: sticky; top: 5rem; }
+  .form-photo-panel .img-preview { height: min(50vh, 440px); }
   .form-photo-panel .img-preview img {
     width: 100%; height: 100%; object-fit: contain; object-position: center;
   }
@@ -1448,6 +1501,7 @@ html[data-theme="homeassistant"]:not(.light) .toggle-slider { background: #76767
     gap: 2.5rem;
     align-items: start;
   }
+  .view-photos { order: 2; }
   .view-photo-panel {
     order: 2;
     align-self: stretch;
@@ -1494,6 +1548,7 @@ html[data-theme="homeassistant"]:not(.light) .toggle-slider { background: #76767
   width: 100%; height: 100%; object-fit: cover;
   border-radius: var(--radius);
 }
+.view-photo-panel.is-bottle img { max-height: 60vh; object-fit: contain; }
 
 .view-name {
   font-size: 1.25rem; font-weight: 700; color: var(--text);

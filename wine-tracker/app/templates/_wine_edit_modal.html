@@ -1,6 +1,6 @@
 {# Wine edit modal - shared add/edit form included on all pages.
    Expects globals: t, ingress, currency, ai_enabled, auth_readonly,
-                    wine_types, used_regions_list, used_grapes,
+                    wine_types, photo_kinds, max_photos, used_regions_list, used_grapes,
                     used_purchased_at, used_locations
    Expects JS globals: INGRESS, T, CURRENCY, AUTH_READONLY (set before this include) #}
 
@@ -101,26 +101,36 @@
     </div>
 
     <form method="post" id="wineForm" enctype="multipart/form-data">
-      <input type="hidden" name="ai_image" id="aiImageField" value="">
+      <input type="hidden" name="images" id="winePhotosField" value="[]">
       <input type="hidden" name="vivino_id" id="wine_vivino_id" value="">
-      <input type="hidden" name="delete_image" id="deleteImageField" value="">
       <input type="hidden" name="maturity_data" id="wine_maturity_data" value="">
       <input type="hidden" name="taste_profile" id="wine_taste_profile" value="">
       <input type="hidden" name="food_pairings" id="wine_food_pairings" value="">
       <div class="modal-body" id="formStep">
 
-        <!-- Photo: shown inline on mobile, side panel on wide screens -->
+        <!-- Photos: shown inline on mobile, side panel on wide screens -->
         <div class="form-photo-panel">
           <label>{{ t.label_photo }}</label>
           <div class="img-preview" id="winePreview">
             <i class="lucide lucide-camera" style="font-size:2rem; opacity:.5"></i>
-            <input type="file" name="image" accept="image/*"
-                   onchange="previewImg(this,'winePreview')">
-            <div class="img-actions" id="imgActions" style="display:none">
-              <button type="button" class="img-action-btn" onclick="rotateWineImage()" title="{{ t.img_rotate }}"><i class="lucide lucide-rotate-cw"></i></button>
-              <button type="button" class="img-action-btn danger" onclick="deleteWineImage()" title="{{ t.img_delete }}"><i class="lucide lucide-trash-2"></i></button>
+            <img id="winePreviewImg" src="" alt="" style="display:none">
+            <input type="file" accept="image/*" multiple title="{{ t.photo_add }}" onchange="addWinePhotos(this)">
+            <div class="img-actions">
+              <button type="button" class="img-action-btn" id="photoCropBtn" onclick="openPhotoCrop()" title="{{ t.photo_crop }}"><i class="lucide lucide-crop"></i></button>
+              <button type="button" class="img-action-btn" onclick="rotateWinePhoto()" title="{{ t.img_rotate }}"><i class="lucide lucide-rotate-cw"></i></button>
+              <button type="button" class="img-action-btn danger" onclick="deleteWinePhoto()" title="{{ t.img_delete }}"><i class="lucide lucide-trash-2"></i></button>
             </div>
           </div>
+          <div class="photo-options" id="photoOptions">
+            <select id="photoKind" aria-label="{{ t.photo_kind }}" onchange="setPhotoKind(this.value)">
+              {% for kind in ('generic', 'front', 'back', 'bottle') %}
+              <option value="{{ kind }}">{{ t['photo_kind_' ~ kind] }}</option>
+              {% endfor %}
+            </select>
+            <button type="button" class="photo-cover-btn" id="photoCoverBtn" onclick="togglePhotoCover()"
+                    title="{{ t.photo_cover }}" aria-label="{{ t.photo_cover }}"><i class="lucide lucide-star"></i></button>
+          </div>
+          <div class="photo-strip" id="photoStrip"></div>
         </div>
 
         <div class="form-fields-panel">
@@ -150,7 +160,35 @@
   </div>
 </div>
 
+<!-- Bottle crop, opened on top of the wine modal -->
+<div class="modal-overlay photo-crop-overlay" id="photoCropModal">
+  <div class="modal">
+    <div class="modal-header">
+      <span>{{ t.photo_crop_title }}</span>
+      <button type="button" class="modal-close icon-btn" aria-label="{{ t.btn_close }}" onclick="closeModal('photoCropModal')">&times;</button>
+    </div>
+    <div class="modal-body">
+      <div class="crop-stage" id="cropStage" tabindex="0" aria-label="{{ t.photo_crop_hint }}">
+        <img id="cropImg" alt="" draggable="false">
+        <div class="crop-frame" id="cropFrame"></div>
+      </div>
+      <div class="crop-hint">{{ t.photo_crop_hint }}</div>
+      <input type="range" id="cropZoom" min="1" max="5" step="0.01" value="1"
+             aria-label="{{ t.photo_zoom }}" oninput="zoomPhotoCrop(Number(this.value))">
+    </div>
+    <div class="modal-footer">
+      <button type="button" class="btn-cancel" onclick="closeModal('photoCropModal')">{{ t.btn_cancel }}</button>
+      <button type="button" class="btn-submit" onclick="applyPhotoCrop()">{{ t.photo_crop }}</button>
+    </div>
+  </div>
+</div>
+
+<script>
+var PHOTO_COVER_PRECEDENCE = {{ photo_kinds | tojson }};
+var MAX_PHOTOS = {{ max_photos }};
+</script>
 <script src="{{ ingress }}/static/wine-modal.js"></script>
+<script src="{{ ingress }}/static/photo-crop.js"></script>
 <script>
 // ── Wine Edit Modal JS ──────────────────────────────────────────────────────
 // These functions power the add/edit wine modal on all pages.
@@ -172,7 +210,6 @@ function openWineModal(id, wine) {
   _reloadMode = false;
   var isEdit = !!id;
   var form = document.getElementById('wineForm');
-  var preview = document.getElementById('winePreview');
 
   // Title & button text
   document.getElementById('wineModalTitle').textContent = isEdit ? T.modal_edit_title : T.modal_add_title;
@@ -181,11 +218,6 @@ function openWineModal(id, wine) {
   // Form action
   form.action = isEdit ? INGRESS + '/edit/' + id : INGRESS + '/add';
 
-  // Reset file input & hidden fields
-  var fileInput = preview.querySelector('input[type=file]');
-  if (fileInput) fileInput.value = '';
-  document.getElementById('aiImageField').value = '';
-  document.getElementById('deleteImageField').value = '';
   _editWineId = isEdit ? id : null;
 
   // Fill fields (empty for add, data for edit)
@@ -222,27 +254,7 @@ function openWineModal(id, wine) {
     if (el) el.placeholder = isEdit ? '' : _placeholders[pid];
   });
 
-  // Image preview
-  var imgActions = document.getElementById('imgActions');
-  var img = preview.querySelector('img');
-  if (isEdit && w.image) {
-    if (!img) { img = document.createElement('img'); preview.prepend(img); }
-    img.src = INGRESS + '/uploads/' + w.image;
-    preview.childNodes.forEach(function(n) { if (n.nodeType === 3) n.textContent = ''; });
-    var camIcon = preview.querySelector('.lucide-camera');
-    if (camIcon) camIcon.style.display = 'none';
-    if (imgActions) imgActions.style.display = '';
-  } else {
-    if (img) img.remove();
-    var hasIcon = preview.querySelector('.lucide-camera');
-    if (!hasIcon) {
-      var cam = document.createElement('i');
-      cam.className = 'lucide lucide-camera';
-      cam.style.cssText = 'font-size:2rem; opacity:.5';
-      preview.insertBefore(cam, preview.firstChild);
-    } else { hasIcon.style.display = ''; }
-    if (imgActions) imgActions.style.display = 'none';
-  }
+  openWinePhotos(isEdit ? winePhotosOf(w) : [], w.image);
 
   // Show/hide reload button (only in edit mode)
   var reloadWrap = document.getElementById('reloadPopoverWrap');
@@ -498,7 +510,7 @@ function _applyVivinoSelect(item) {
 
   document.getElementById('wine_vivino_id').value = item.vivino_id || '';
 
-  populateFormFromAi(fields, null);
+  populateFormFromAi(fields);
 
   if (item.rating) {
     var starVal = Math.round(item.rating);
@@ -514,6 +526,7 @@ function _applyVivinoSelect(item) {
 }
 
 function downloadVivinoImage(url) {
+  var session = photoSession;
   fetch(INGRESS + '/api/vivino-image', {
     method: 'POST',
     headers: {
@@ -524,15 +537,7 @@ function downloadVivinoImage(url) {
   })
   .then(function(r) { return r.json(); })
   .then(function(data) {
-    if (data.ok && data.filename) {
-      document.getElementById('aiImageField').value = data.filename;
-      var preview = document.getElementById('winePreview');
-      var img = preview.querySelector('img');
-      if (!img) { img = document.createElement('img'); preview.prepend(img); }
-      img.src = INGRESS + '/uploads/' + data.filename;
-      var cam = preview.querySelector('.lucide-camera');
-      if (cam) cam.style.display = 'none';
-    }
+    if (data.ok && data.filename && session === photoSession) addStoredPhoto(data.filename);
   })
   .catch(function() { /* image download is best-effort */ });
 }
@@ -569,13 +574,11 @@ function startAiAnalysis(file) {
   .then(function(r) { return r.json(); })
   .then(function(data) {
     document.getElementById('aiLoading').style.display = 'none';
+    if (data.image_filename) setAiPhoto(data.image_filename);
 
     if (data.ok) {
-      populateFormFromAi(data.fields, data.image_filename);
+      populateFormFromAi(data.fields);
     } else {
-      if (data.image_filename) {
-        document.getElementById('aiImageField').value = data.image_filename;
-      }
       document.getElementById('aiError').style.display = '';
     }
   })
@@ -585,8 +588,8 @@ function startAiAnalysis(file) {
   });
 }
 
-function populateFormFromAi(fields, imageFilename) {
-  if (_reloadMode) { populateFormMerge(fields, imageFilename); return; }
+function populateFormFromAi(fields) {
+  if (_reloadMode) { populateFormMerge(fields); return; }
   if (fields.name) document.getElementById('wine_name').value = fields.name;
   if (fields.producer) document.getElementById('wine_producer').value = fields.producer;
   if (fields.vintage) document.getElementById('wine_year').value = fields.vintage;
@@ -611,16 +614,6 @@ function populateFormFromAi(fields, imageFilename) {
     document.getElementById('wine_food_pairings').value = JSON.stringify(fields.food_pairings);
   }
 
-  if (imageFilename) {
-    document.getElementById('aiImageField').value = imageFilename;
-    var preview = document.getElementById('winePreview');
-    var img = preview.querySelector('img');
-    if (!img) { img = document.createElement('img'); preview.prepend(img); }
-    img.src = INGRESS + '/uploads/' + imageFilename;
-    var cam = preview.querySelector('.lucide-camera');
-    if (cam) cam.style.display = 'none';
-  }
-
   showFormStep();
 }
 
@@ -642,7 +635,7 @@ function aiChangePhoto() {
 
 // ── Form Merge (reload mode) ────────────────────────────────────────────────
 
-function populateFormMerge(fields, imageFilename) {
+function populateFormMerge(fields) {
   var filled = 0;
   function setIfEmpty(elId, val) {
     if (!val) return;
@@ -689,23 +682,6 @@ function populateFormMerge(fields, imageFilename) {
         var starEl = document.getElementById('wine_star' + starVal);
         if (starEl) { starEl.checked = true; filled++; }
       }
-    }
-  }
-
-  if (imageFilename) {
-    var existingImg = document.getElementById('aiImageField').value;
-    var preview = document.getElementById('winePreview');
-    var previewImg = preview ? preview.querySelector('img') : null;
-    if (!existingImg && !previewImg) {
-      document.getElementById('aiImageField').value = imageFilename;
-      if (preview) {
-        var img = document.createElement('img');
-        img.src = INGRESS + '/uploads/' + imageFilename;
-        preview.prepend(img);
-        var cam = preview.querySelector('.lucide-camera');
-        if (cam) cam.style.display = 'none';
-      }
-      filled++;
     }
   }
 
@@ -764,15 +740,8 @@ function setReloadLoading(on) {
 }
 
 function reloadViaAi() {
-  var imageFilename = document.getElementById('aiImageField').value;
-  if (!imageFilename) {
-    var preview = document.getElementById('winePreview');
-    var img = preview ? preview.querySelector('img') : null;
-    if (img && img.src) {
-      var parts = img.src.split('/uploads/');
-      if (parts.length > 1) imageFilename = parts[1];
-    }
-  }
+  var photo = activeWinePhoto();
+  var imageFilename = photo ? photo.file : null;
 
   var context = {};
   var v;
@@ -793,7 +762,7 @@ function reloadViaAi() {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
-      image_filename: imageFilename || null,
+      image_filename: imageFilename,
       wine_context: context
     })
   })
@@ -801,7 +770,7 @@ function reloadViaAi() {
   .then(function(data) {
     setReloadLoading(false);
     if (data.ok && data.fields) {
-      populateFormMerge(data.fields, null);
+      populateFormMerge(data.fields);
     } else {
       showReloadToast(T.ai_error, false);
     }
@@ -829,13 +798,11 @@ function _applyVivinoReload(item) {
     vivinoField.value = item.vivino_id;
   }
 
-  var hasImage = document.getElementById('aiImageField').value
-    || document.querySelector('#winePreview img');
-  if (!hasImage && item.image_url) {
+  if (!winePhotos.length && item.image_url) {
     downloadVivinoImage(item.image_url);
   }
 
-  populateFormMerge(fields, null);
+  populateFormMerge(fields);
 }
 
 function reloadViaVivino() {
@@ -925,7 +892,7 @@ document.getElementById('wineForm').addEventListener('submit', function(e) {
   })
   .then(function(r) { return r.json(); })
   .then(function(data) {
-    if (!data.ok) return;
+    if (!data.ok) { appToast(data.error || T.ai_save_failed, 'error'); return; }
     closeModal('wineModal');
     var isNewWine = form.action.slice(-4) === '/add';
     if (isNewWine && AI_ENABLED && !hasAiFields(data.wine)) enrichSavedWine(data.wine.id);

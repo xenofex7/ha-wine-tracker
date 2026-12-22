@@ -118,7 +118,7 @@
       <div class="ribbon ribbon-{{ w['type']|lower|replace('é','e')|replace('ö','oe') }}">{{ w['type'] | wine_type }}</div>
     {% endif %}
 
-    <div class="card-img{% if w['image'] %} shimmer{% endif %}" onclick="cardImgClick(this)">
+    <div class="card-img{% if w['image'] %} shimmer{% endif %}{% if w['cover_kind'] == 'bottle' %} is-bottle{% endif %}" onclick="cardImgClick(this)">
       {% if w['image'] %}
         <img src="{{ ingress }}/uploads/{{ w['image'] }}" alt="{{ w['name'] }}" loading="lazy">
       {% else %}
@@ -861,8 +861,16 @@ function cardImgClick(el) {
 })();
 
 function editFromCard(el) {
-  const { id, wine } = getCardData(el);
-  openWineModal(id, wine);
+  const { id } = getCardData(el);
+  // The card carries neither the photos nor maturity/taste/food pairings;
+  // editing without them would clear them on save.
+  fetch(INGRESS + '/api/wine/' + id)
+    .then(function(r) { return r.json(); })
+    .then(function(data) {
+      if (!data.ok) throw new Error(data.error);
+      openWineModal(id, data.wine);
+    })
+    .catch(function() { appToast(T.ai_save_failed, 'error'); });
 }
 
 // ── View Modal ──────────────────────────────────────────────────────────────
@@ -992,7 +1000,7 @@ function renderCard(w) {
   }
 
   return ribbonHtml +
-    '<div class="card-img' + (w.image ? ' shimmer' : '') + '" onclick="cardImgClick(this)">' + imgHtml + '</div>' +
+    '<div class="card-img' + (w.image ? ' shimmer' : '') + (w.cover_kind === 'bottle' ? ' is-bottle' : '') + '" onclick="cardImgClick(this)">' + imgHtml + '</div>' +
     '<div class="qty-badge ' + (w.quantity > 0 ? 'has' : '') + '"' + (AUTH_READONLY ? '' : ' onclick="openQtyPopover(this, event)" tabindex="0" role="button"') + '>' + w.quantity + ' ' + (w.quantity === 1 ? T.bottle_abbr : T.bottles_abbr) + '</div>' +
     '<div class="card-body" onclick="viewFromCard(this)" tabindex="0" role="button">' +
       '<div class="card-name" title="' + escapeHtml(w.name) + '">' + escapeHtml(w.name) + '</div>' +

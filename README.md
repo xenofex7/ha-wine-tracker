@@ -48,7 +48,8 @@ with its own logins.
 ### Wine management
 
 - Wine cards with photo, vintage, type, region, grape variety, rating and notes
-- Photo upload straight from your phone
+- Up to 8 photos per wine, straight from your phone: front label, back label,
+  full bottle (with a bottle-shaped crop) or generic, with a cover of your choice
 - Star rating (1-5) and quick `+`/`-` quantity buttons on the card
 - Duplicate a wine when only the vintage changes
 - Bottle formats from Piccolo (0.1875 l) to Nebuchadnezzar (15 l)
@@ -288,6 +289,11 @@ for AI recognition, search Vivino by name, or fill in the fields yourself. With
 an AI provider configured, maturity phases, taste profile and food pairings are
 filled in on all three routes. For wines added earlier, use **Missing AI data**
 in the AI provider settings.
+
+Add more photos while editing a wine and choose what each one shows. The cover
+is the photo you mark with the star, otherwise the full bottle, the front label,
+the back label or a generic photo, in that order. The reload button can read the
+selected photo with AI, which helps when the details are on the back label.
 
 Use the quick filter in the header for type, vintage and grape. For anything
 beyond that, open the advanced filter: conditions across all fields are

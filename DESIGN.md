@@ -192,6 +192,8 @@ Named special cases remain: lightbox image `0 0 40px .6`, sommelier drawer `4px 
 - Technical identifiers (keys, model IDs): additionally `monospace .85rem`.
 - Toggle: 44x24 capsule, off `--muted`, on `--accent`; radios/checkboxes native with `accent-color: --accent`; star input 1.5rem `--border`→`--gold`.
 - Dropzones (image upload): dashed, hover border `--accent` + tint 5%.
+- **Wine photos** (edit and view modal): one large photo, below it a wrapping strip of 56px thumbnails (r4, 2px border, selected in `--accent`), the cover marked with a filled star (`#d4a843` with a dark shadow, since it sits on a photo). In the edit modal a dashed `+` tile of the same size adds photos and disappears at the limit; kind select and cover button (38px) sit between photo and strip. Full-bottle photos are always shown uncropped (`.is-bottle`, `object-fit: contain`), except in the 48px list thumbnail.
+- **Bottle crop:** dialog on top of the wine modal (z210, `--overlay`); the photo moves behind a fixed, centered 1:3 frame (2px white, `--overlay-soft` outside), by drag, pinch, wheel, slider or arrow keys, and always covers the frame.
 
 ### Modals
 
